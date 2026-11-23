@@ -1,0 +1,6 @@
+{
+  "name": "CoinQuest AI",
+  "description": "Gamified personal finance and smart expense tracker for Gen-Z students and young professionals in India, powered by Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,831 @@
+import {
+  EXPENSE_CATEGORIES,
+  type AppState,
+  type BudgetStats,
+  type BudgetStatusMode,
+  type CardIconKey,
+  type ExpenseCategory,
+  type LevelInfo,
+  type ParsedExpenseDraft,
+  type SalaryCard,
+  type SalaryCardBalance,
+  type Transaction,
+  type UserProfile,
+} from '../types';
+import { findMatchingCardForCategory } from './upi';
+
+export const LEVEL_TIERS = [
+  { level: 1, title: 'Broke Fresher', minXp: 0 },
+  { level: 2, title: 'Budget Rookie', minXp: 250 },
+  { level: 3, title: 'Smart Spender', minXp: 650 },
+  { level: 4, title: 'Money Boss', minXp: 1200 },
+  { level: 5, title: 'Wealth Legend', minXp: 2000 },
+] as const;
+
+export const CARD_TEMPLATES: Array<{
+  name: string;
+  icon: CardIconKey;
+  categories: ExpenseCategory[];
+  defaultShare: number;
+}> = [
+  {
+    name: 'Essentials & Groceries',
+    icon: 'groceries',
+    categories: ['Essentials'],
+    defaultShare: 0.25,
+  },
+  {
+    name: 'Food & Dining',
+    icon: 'food',
+    categories: ['Food & Delivery', 'Chai & Coffee'],
+    defaultShare: 0.22,
+  },
+  {
+    name: 'Travel & Commute',
+    icon: 'travel',
+    categories: ['Auto & Metro'],
+    defaultShare: 0.13,
+  },
+  {
+    name: 'Shopping & Skincare',
+    icon: 'shopping',
+    categories: ['Shopping & Skincare'],
+    defaultShare: 0.18,
+  },
+  {
+    name: 'Hangouts & Fun',
+    icon: 'hangouts',
+    categories: ['Hangouts'],
+    defaultShare: 0.14,
+  },
+  {
+    name: 'Bills & Subscriptions',
+    icon: 'bills',
+    categories: ['Subscriptions'],
+    defaultShare: 0.08,
+  },
+];
+
+export const SAMPLE_INDIAN_BANK_STATEMENT = `Date,Narration,Withdrawal(INR),Deposit(INR),Balance
+2026-11-02,UPI/DR/432819102/BLINKIT/HDFC/blinkit@okhdfcbank,640,,49360
+2026-11-04,UPI/DR/432998211/ZOMATO ORDER/ICICI/zomato@okicici,420,,48940
+2026-11-05,SI/AUTODEBIT/SPOTIFY INDIA STUDENT/BILLDESK,59,,48881
+2026-11-07,UPI/DR/433102944/UBER INDIA TRIP/AXIS/uber@okaxis,285,,48596
+2026-11-09,AUTODEBIT/NETFLIX MOBILE PLAN/HDFC,199,,48397
+2026-11-11,UPI/DR/433449012/THIRD WAVE COFFEE/HDFC/thirdwave@okhdfcbank,310,,48087
+2026-11-13,UPI/DR/433712008/NYKAA E RETAIL/YESB/nykaa@ybl,890,,47197
+2026-11-15,SI/AUTODEBIT/APPLE ICLOUD+ 50GB/HDFC,75,,47122
+2026-11-17,UPI/DR/433981231/PVR INOX TICKETS/ICICI/pvr@okicici,760,,46362
+2026-11-19,UPI/DR/434120091/ZEPTO MARKETPLACE/HDFC/zepto@okhdfcbank,515,,45847`;
+
+export function createDefaultCards(spendableBudget = 40000): SalaryCard[] {
+  const pool = Math.max(2000, spendableBudget);
+  return CARD_TEMPLATES.map((tpl, idx) => ({
+    id: `card_${idx + 1}`,
+    name: tpl.name,
+    icon: tpl.icon,
+    allocatedAmount: Math.round((pool * tpl.defaultShare) / 100) * 100,
+    categories: [...tpl.categories],
+  }));
+}
+
+export function getLevelInfo(xp: number): LevelInfo {
+  const safeXp = Math.max(0, Math.floor(xp));
+  let currentIndex = 0;
+
+  for (let i = 0; i < LEVEL_TIERS.length; i++) {
+    if (safeXp >= LEVEL_TIERS[i].minXp) {
+      currentIndex = i;
+    }
+  }
+
+  const current = LEVEL_TIERS[currentIndex];
+  const next = LEVEL_TIERS[currentIndex + 1] ?? null;
+
+  if (!next) {
+    return {
+      level: current.level,
+      title: current.title,
+      currentXp: safeXp,
+      minXp: current.minXp,
+      nextLevelXp: null,
+      nextLevelTitle: null,
+      progressPercent: 100,
+    };
+  }
+
+  const span = next.minXp - current.minXp;
+  const gained = safeXp - current.minXp;
+  const progressPercent = Math.min(100, Math.max(0, Math.round((gained / span) * 100)));
+
+  return {
+    level: current.level,
+    title: current.title,
+    currentXp: safeXp,
+    minXp: current.minXp,
+    nextLevelXp: next.minXp,
+    nextLevelTitle: next.title,
+    progressPercent,
+  };
+}
+
+export function applyXpGain(profile: UserProfile, xpGain: number): {
+  profile: UserProfile;
+  leveledUp: boolean;
+  newTitle: string;
+} {
+  const previousInfo = getLevelInfo(profile.xp);
+  const nextXp = Math.max(0, profile.xp + Math.round(xpGain));
+  const nextInfo = getLevelInfo(nextXp);
+
+  return {
+    profile: {
+      ...profile,
+      xp: nextXp,
+      level: nextInfo.level,
+    },
+    leveledUp: nextInfo.level > previousInfo.level,
+    newTitle: nextInfo.title,
+  };
+}
+
+export function getRemainingDaysInMonth(now: Date = new Date()): number {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const currentDay = now.getDate();
+  return Math.max(1, daysInMonth - currentDay + 1);
+}
+
+export function isSameMonth(isoTimestamp: string, now: Date = new Date()): boolean {
+  const d = new Date(isoTimestamp);
+  if (Number.isNaN(d.getTime())) return true;
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+}
+
+export function getCurrentMonthTransactions(
+  transactions: Transaction[],
+  now: Date = new Date()
+): Transaction[] {
+  return transactions.filter((tx) => isSameMonth(tx.timestamp, now));
+}
+
+export function calculateCardBalances(
+  cards: SalaryCard[],
+  transactions: Transaction[]
+): SalaryCardBalance[] {
+  const spentByCardId: Record<string, number> = {};
+  for (const card of cards) {
+    spentByCardId[card.id] = 0;
+  }
+
+  for (const tx of transactions) {
+    const amt = Number.isFinite(tx.amount) && tx.amount > 0 ? tx.amount : 0;
+    let targetId = tx.cardId;
+    if (!targetId || !(targetId in spentByCardId)) {
+      const matched = findMatchingCardForCategory(cards, tx.category);
+      targetId = matched?.id;
+    }
+    if (targetId && targetId in spentByCardId) {
+      spentByCardId[targetId] += amt;
+    }
+  }
+
+  return cards.map((card) => {
+    const spent = Math.round(spentByCardId[card.id] ?? 0);
+    const remaining = Math.round(card.allocatedAmount - spent);
+    const percentUsed =
+      card.allocatedAmount > 0
+        ? Math.min(100, Math.max(0, Math.round((spent / card.allocatedAmount) * 100)))
+        : spent > 0
+          ? 100
+          : 0;
+
+    let status: 'safe' | 'warning' | 'danger' = 'safe';
+    if (remaining < 0 || percentUsed > 85) {
+      status = 'danger';
+    } else if (percentUsed >= 65) {
+      status = 'warning';
+    }
+
+    return {
+      card,
+      spent,
+      remaining,
+      percentUsed,
+      status,
+    };
+  });
+}
+
+export function transferBetweenCards(
+  cards: SalaryCard[],
+  fromCardId: string,
+  toCardId: string,
+  amount: number
+): { ok: boolean; error?: string; cards?: SalaryCard[] } {
+  const rounded = Math.round(amount);
+  if (fromCardId === toCardId) {
+    return { ok: false, error: 'Choose two different Salary Cards to transfer between.' };
+  }
+  if (!Number.isFinite(rounded) || rounded <= 0) {
+    return { ok: false, error: 'Enter a valid ₹ transfer amount greater than 0.' };
+  }
+  const source = cards.find((c) => c.id === fromCardId);
+  const dest = cards.find((c) => c.id === toCardId);
+  if (!source || !dest) {
+    return { ok: false, error: 'Selected Salary Card could not be found.' };
+  }
+  if (source.allocatedAmount < rounded) {
+    return {
+      ok: false,
+      error: `${source.name} only has ${formatINR(source.allocatedAmount)} allocated.`,
+    };
+  }
+
+  return {
+    ok: true,
+    cards: cards.map((c) => {
+      if (c.id === fromCardId) {
+        return { ...c, allocatedAmount: c.allocatedAmount - rounded };
+      }
+      if (c.id === toCardId) {
+        return { ...c, allocatedAmount: c.allocatedAmount + rounded };
+      }
+      return c;
+    }),
+  };
+}
+
+export function simulatePaydayRollover(
+  profile: UserProfile,
+  cards: SalaryCard[],
+  transactions: Transaction[],
+  now: Date = new Date()
+): {
+  sweptAmount: number;
+  profile: UserProfile;
+  leveledUp: boolean;
+  newTitle: string;
+} {
+  const monthTxs = getCurrentMonthTransactions(transactions, now);
+  const balances = calculateCardBalances(cards, monthTxs);
+  const sweptAmount = balances.reduce((sum, b) => sum + Math.max(0, b.remaining), 0);
+
+  const xpRes = applyXpGain(profile, 300);
+  return {
+    sweptAmount,
+    profile: {
+      ...xpRes.profile,
+      savingsVault: (profile.savingsVault || 0) + sweptAmount,
+      streakDays: profile.streakDays + 1,
+    },
+    leveledUp: xpRes.leveledUp,
+    newTitle: xpRes.newTitle,
+  };
+}
+
+export function calculateBudgetStats(
+  profile: UserProfile,
+  transactions: Transaction[],
+  now: Date = new Date()
+): BudgetStats {
+  const categoryTotals = EXPENSE_CATEGORIES.reduce(
+    (acc, category) => {
+      acc[category] = 0;
+      return acc;
+    },
+    {} as Record<ExpenseCategory, number>
+  );
+
+  let totalSpent = 0;
+  let impulseSpent = 0;
+  let impulseCount = 0;
+
+  for (const tx of transactions) {
+    const amt = Number.isFinite(tx.amount) && tx.amount > 0 ? tx.amount : 0;
+    totalSpent += amt;
+    if (tx.category in categoryTotals) {
+      categoryTotals[tx.category] += amt;
+    }
+    if (tx.isImpulse) {
+      impulseSpent += amt;
+      impulseCount += 1;
+    }
+  }
+
+  const spendableBudget = Math.max(0, profile.monthlyAllowance - profile.savingsGoal);
+  const remainingBudget = spendableBudget - totalSpent;
+  const remainingSalary = profile.monthlyAllowance - totalSpent;
+  const remainingDaysInMonth = getRemainingDaysInMonth(now);
+  const safeToSpendDaily = Math.max(0, Math.floor(remainingBudget / remainingDaysInMonth));
+
+  const budgetUsedPercent =
+    spendableBudget > 0
+      ? Math.min(100, Math.max(0, Math.round((totalSpent / spendableBudget) * 100)))
+      : totalSpent > 0
+        ? 100
+        : 0;
+
+  let statusMode: BudgetStatusMode = 'Chill Mode';
+  if (remainingBudget <= 0 || safeToSpendDaily < 150 || budgetUsedPercent >= 88) {
+    statusMode = 'Ramen Mode';
+  } else if (safeToSpendDaily < 280 || budgetUsedPercent >= 68) {
+    statusMode = 'Watch Out';
+  }
+
+  const impulseRatioPercent =
+    totalSpent > 0 ? Math.round((impulseSpent / totalSpent) * 100) : 0;
+
+  let topCategory: ExpenseCategory | null = null;
+  let topCategoryAmount = 0;
+  for (const category of EXPENSE_CATEGORIES) {
+    if (categoryTotals[category] > topCategoryAmount) {
+      topCategoryAmount = categoryTotals[category];
+      topCategory = category;
+    }
+  }
+
+  return {
+    totalSpent,
+    spendableBudget,
+    remainingBudget,
+    remainingSalary,
+    remainingDaysInMonth,
+    safeToSpendDaily,
+    budgetUsedPercent,
+    statusMode,
+    impulseSpent,
+    impulseCount,
+    impulseRatioPercent,
+    topCategory,
+    topCategoryAmount,
+    categoryTotals,
+  };
+}
+
+export function formatINR(amount: number): string {
+  const rounded = Math.round(amount);
+  const sign = rounded < 0 ? '-' : '';
+  const absFormatted = new Intl.NumberFormat('en-IN', {
+    maximumFractionDigits: 0,
+  }).format(Math.abs(rounded));
+  return `${sign}₹${absFormatted}`;
+}
+
+export function formatRelativeTime(isoTimestamp: string, now: Date = new Date()): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return 'Recently';
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+export function validateManualExpense(input: {
+  title: string;
+  amount: string;
+}): { valid: boolean; error?: string; parsedAmount?: number; cleanTitle?: string } {
+  const cleanTitle = input.title.trim();
+  if (!cleanTitle) {
+    return { valid: false, error: 'Enter a short description (e.g. Filter Coffee).' };
+  }
+  const parsedAmount = Number(input.amount);
+  if (!input.amount.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    return { valid: false, error: 'Enter a valid amount greater than ₹0.' };
+  }
+  if (parsedAmount > 500000) {
+    return { valid: false, error: 'Amount looks unusually high. Double-check the ₹ figure.' };
+  }
+  return {
+    valid: true,
+    cleanTitle: cleanTitle.slice(0, 80),
+    parsedAmount: Math.round(parsedAmount),
+  };
+}
+
+export function normalizeCategory(raw: unknown): ExpenseCategory {
+  if (typeof raw === 'string') {
+    const found = EXPENSE_CATEGORIES.find(
+      (cat) => cat.toLowerCase() === raw.trim().toLowerCase()
+    );
+    if (found) return found;
+  }
+  return 'Essentials';
+}
+
+export function normalizeAiTransactions(raw: unknown[]): ParsedExpenseDraft[] {
+  const results: ParsedExpenseDraft[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    const amount = Number(obj.amount);
+    if (!title || !Number.isFinite(amount) || amount <= 0) continue;
+    results.push({
+      title: title.slice(0, 80),
+      amount: Math.round(amount),
+      category: normalizeCategory(obj.category),
+      isImpulse: Boolean(obj.isImpulse),
+    });
+  }
+  return results;
+}
+
+export function createId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function createRichMultiMonthDemoState(
+  now: Date = new Date(),
+  hasCompletedOnboarding = true
+): AppState {
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600 * 1000).toISOString();
+  const makePastDate = (monthsAgo: number, day: number) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - monthsAgo, day, 14, 30, 0);
+    return d.toISOString();
+  };
+
+  const cards: SalaryCard[] = [
+    {
+      id: 'card_essentials',
+      name: 'Essentials & Groceries',
+      icon: 'groceries',
+      allocatedAmount: 10000,
+      categories: ['Essentials'],
+    },
+    {
+      id: 'card_food',
+      name: 'Food & Dining',
+      icon: 'food',
+      allocatedAmount: 8500,
+      categories: ['Food & Delivery', 'Chai & Coffee'],
+    },
+    {
+      id: 'card_travel',
+      name: 'Travel & Commute',
+      icon: 'travel',
+      allocatedAmount: 4500,
+      categories: ['Auto & Metro'],
+    },
+    {
+      id: 'card_shopping',
+      name: 'Shopping & Skincare',
+      icon: 'shopping',
+      allocatedAmount: 7000,
+      categories: ['Shopping & Skincare'],
+    },
+    {
+      id: 'card_hangouts',
+      name: 'Hangouts & Fun',
+      icon: 'hangouts',
+      allocatedAmount: 6000,
+      categories: ['Hangouts'],
+    },
+    {
+      id: 'card_bills',
+      name: 'Bills & Subscriptions',
+      icon: 'bills',
+      allocatedAmount: 4000,
+      categories: ['Subscriptions'],
+    },
+  ];
+
+  const transactions: Transaction[] = [
+    // Current month (Nov 2026)
+    {
+      id: 'tx_nov_1',
+      title: 'Third Wave Iced Hazelnut Latte',
+      amount: 285,
+      category: 'Chai & Coffee',
+      isImpulse: true,
+      timestamp: hoursAgo(2),
+      source: 'upi-scan-pay',
+      cardId: 'card_food',
+      vpa: 'thirdwave@okhdfcbank',
+    },
+    {
+      id: 'tx_nov_2',
+      title: 'Metro Card Smart Recharge',
+      amount: 1200,
+      category: 'Auto & Metro',
+      isImpulse: false,
+      timestamp: hoursAgo(6),
+      source: 'upi-scan-pay',
+      cardId: 'card_travel',
+      vpa: 'dmrc.metro@okicici',
+    },
+    {
+      id: 'tx_nov_3',
+      title: 'Zomato Late-Night Peri Peri Fries & Wrap',
+      amount: 540,
+      category: 'Food & Delivery',
+      isImpulse: true,
+      timestamp: hoursAgo(18),
+      source: 'order-paste',
+      cardId: 'card_food',
+    },
+    {
+      id: 'tx_nov_4',
+      title: 'Zudio Oversized Linen Shirt & Tee',
+      amount: 2499,
+      category: 'Shopping & Skincare',
+      isImpulse: true,
+      timestamp: hoursAgo(30),
+      source: 'ai-text',
+      cardId: 'card_shopping',
+    },
+    {
+      id: 'tx_nov_5',
+      title: 'Blinkit Weekly Groceries & Protein',
+      amount: 2150,
+      category: 'Essentials',
+      isImpulse: false,
+      timestamp: hoursAgo(44),
+      source: 'order-paste',
+      cardId: 'card_essentials',
+    },
+    {
+      id: 'tx_nov_6',
+      title: 'Uber Airport & Office Commute Pass',
+      amount: 2950,
+      category: 'Auto & Metro',
+      isImpulse: false,
+      timestamp: hoursAgo(62),
+      source: 'bank-statement',
+      cardId: 'card_travel',
+    },
+    {
+      id: 'tx_nov_7',
+      title: 'Nykaa Dewy Lip Tint & Sunscreen',
+      amount: 1680,
+      category: 'Shopping & Skincare',
+      isImpulse: true,
+      timestamp: hoursAgo(86),
+      source: 'ai-receipt',
+      cardId: 'card_shopping',
+    },
+    {
+      id: 'tx_nov_8',
+      title: 'Friday Bowling & Dinner Split',
+      amount: 2100,
+      category: 'Hangouts',
+      isImpulse: false,
+      timestamp: hoursAgo(110),
+      source: 'manual',
+      cardId: 'card_hangouts',
+    },
+    {
+      id: 'tx_nov_9',
+      title: 'WiFi, Spotify Student & iCloud+',
+      amount: 1334,
+      category: 'Subscriptions',
+      isImpulse: false,
+      timestamp: hoursAgo(140),
+      source: 'bank-statement',
+      cardId: 'card_bills',
+    },
+    {
+      id: 'tx_nov_10',
+      title: 'Zepto Fresh Veggies, Milk & Oats',
+      amount: 1840,
+      category: 'Essentials',
+      isImpulse: false,
+      timestamp: hoursAgo(168),
+      source: 'bank-statement',
+      cardId: 'card_essentials',
+    },
+    {
+      id: 'tx_nov_11',
+      title: 'Swiggy Masala Dosa & Cold Coffee',
+      amount: 690,
+      category: 'Food & Delivery',
+      isImpulse: false,
+      timestamp: hoursAgo(210),
+      source: 'ai-receipt',
+      cardId: 'card_food',
+    },
+
+    // Last month (October 2026)
+    {
+      id: 'tx_oct_1',
+      title: 'Blinkit Monthly Pantry & Essentials',
+      amount: 6850,
+      category: 'Essentials',
+      isImpulse: false,
+      timestamp: makePastDate(1, 5),
+      source: 'bank-statement',
+      cardId: 'card_essentials',
+    },
+    {
+      id: 'tx_oct_2',
+      title: 'Swiggy & Zomato October Orders',
+      amount: 5420,
+      category: 'Food & Delivery',
+      isImpulse: true,
+      timestamp: makePastDate(1, 11),
+      source: 'bank-statement',
+      cardId: 'card_food',
+    },
+    {
+      id: 'tx_oct_3',
+      title: 'Blue Tokai & Third Wave Coffee Runs',
+      amount: 1890,
+      category: 'Chai & Coffee',
+      isImpulse: true,
+      timestamp: makePastDate(1, 14),
+      source: 'upi-scan-pay',
+      cardId: 'card_food',
+    },
+    {
+      id: 'tx_oct_4',
+      title: 'Metro + Uber Auto October Commute',
+      amount: 3650,
+      category: 'Auto & Metro',
+      isImpulse: false,
+      timestamp: makePastDate(1, 18),
+      source: 'bank-statement',
+      cardId: 'card_travel',
+    },
+    {
+      id: 'tx_oct_5',
+      title: 'Myntra Festive Sneakers (Impulse Drop)',
+      amount: 4299,
+      category: 'Shopping & Skincare',
+      isImpulse: true,
+      timestamp: makePastDate(1, 21),
+      source: 'order-paste',
+      cardId: 'card_shopping',
+    },
+    {
+      id: 'tx_oct_6',
+      title: 'Diwali House Party & PVR IMAX',
+      amount: 4400,
+      category: 'Hangouts',
+      isImpulse: false,
+      timestamp: makePastDate(1, 24),
+      source: 'upi-scan-pay',
+      cardId: 'card_hangouts',
+    },
+    {
+      id: 'tx_oct_7',
+      title: 'Broadband, Jio, Spotify & Netflix',
+      amount: 2450,
+      category: 'Subscriptions',
+      isImpulse: false,
+      timestamp: makePastDate(1, 26),
+      source: 'bank-statement',
+      cardId: 'card_bills',
+    },
+
+    // Two months ago (September 2026)
+    {
+      id: 'tx_sep_1',
+      title: 'DMart & Zepto September Essentials',
+      amount: 7400,
+      category: 'Essentials',
+      isImpulse: false,
+      timestamp: makePastDate(2, 6),
+      source: 'bank-statement',
+      cardId: 'card_essentials',
+    },
+    {
+      id: 'tx_sep_2',
+      title: 'Campus Canteen & Zomato Meals',
+      amount: 6150,
+      category: 'Food & Delivery',
+      isImpulse: false,
+      timestamp: makePastDate(2, 12),
+      source: 'upi-scan-pay',
+      cardId: 'card_food',
+    },
+    {
+      id: 'tx_sep_3',
+      title: 'Metro Smart Card & Ola Cabs',
+      amount: 3920,
+      category: 'Auto & Metro',
+      isImpulse: false,
+      timestamp: makePastDate(2, 15),
+      source: 'bank-statement',
+      cardId: 'card_travel',
+    },
+    {
+      id: 'tx_sep_4',
+      title: 'Nykaa Skincare Restock & Zara Perfume',
+      amount: 3850,
+      category: 'Shopping & Skincare',
+      isImpulse: true,
+      timestamp: makePastDate(2, 19),
+      source: 'ai-receipt',
+      cardId: 'card_shopping',
+    },
+    {
+      id: 'tx_sep_5',
+      title: 'Weekend Lonavala Roadtrip Split',
+      amount: 5100,
+      category: 'Hangouts',
+      isImpulse: false,
+      timestamp: makePastDate(2, 23),
+      source: 'manual',
+      cardId: 'card_hangouts',
+    },
+    {
+      id: 'tx_sep_6',
+      title: 'Monthly Subscriptions & Mobile Bill',
+      amount: 2380,
+      category: 'Subscriptions',
+      isImpulse: false,
+      timestamp: makePastDate(2, 27),
+      source: 'bank-statement',
+      cardId: 'card_bills',
+    },
+  ];
+
+  return {
+    profile: {
+      name: 'Aarav',
+      monthlyAllowance: 50000,
+      savingsGoal: 10000,
+      savingsVault: 24500,
+      xp: 480,
+      level: 2,
+      streakDays: 5,
+      hasCompletedOnboarding,
+    },
+    cards,
+    merchantMemory: {
+      'thirdwave@okhdfcbank': 'card_food',
+      'dmrc.metro@okicici': 'card_travel',
+      'sharma.kirana@okaxis': 'card_essentials',
+    },
+    transactions,
+    quests: [
+      {
+        id: 'q_seed_1',
+        title: 'Tapri Over Café — Save ~₹900',
+        description: 'Swap 3 overpriced cold coffees for ₹20 cutting chai or home brew this week.',
+        xpReward: 220,
+        targetCategory: 'Chai & Coffee',
+        progress: 2,
+        target: 3,
+        completed: false,
+        isAiGenerated: true,
+      },
+      {
+        id: 'q_seed_2',
+        title: 'No Midnight Zomato Streak',
+        description: 'Avoid ordering food delivery after 10 PM for 3 nights straight.',
+        xpReward: 250,
+        targetCategory: 'Food & Delivery',
+        progress: 3,
+        target: 3,
+        completed: false,
+        isAiGenerated: true,
+      },
+      {
+        id: 'q_seed_3',
+        title: '48-Hour Wishlist Rule',
+        description: 'Pause before buying non-essential fashion or skincare twice this week.',
+        xpReward: 180,
+        targetCategory: 'Shopping & Skincare',
+        progress: 1,
+        target: 2,
+        completed: false,
+        isAiGenerated: false,
+      },
+    ],
+    aiAnalysis: {
+      personaTitle: 'Certified Iced Coffee Investor',
+      roastSummary:
+        'Your Travel card is running on fumes while Zudio and Nykaa impulse drops quietly ate 60% of your Shopping card before month-end. Your UPI PIN gets more cardio than your gym membership.',
+      actionableTip:
+        'Trim 1 Zudio/Nykaa drop (₹1,680) and 2 late-night delivery runs (₹1,080) to protect ₹2,760 extra straight into your Savings Vault.',
+      customQuests: [
+        {
+          title: 'Skip Food Delivery for 3 Days — Save ~₹950',
+          description: 'Cook or eat mess meals for 3 straight days instead of Zomato/Swiggy.',
+          xpReward: 250,
+          targetCategory: 'Food & Delivery',
+          target: 3,
+        },
+        {
+          title: 'Zero Aesthetic Cart Checkout — Save ~₹1,500',
+          description: 'Hold Zudio & Nykaa impulse picks in your wishlist for 48 hours twice.',
+          xpReward: 200,
+          targetCategory: 'Shopping & Skincare',
+          target: 2,
+        },
+      ],
+      generatedAt: hoursAgo(1),
+    },
+  };
+}
+
+// Keep alias for backward compatibility with tests
+export const createSampleStudentState = createRichMultiMonthDemoState;
