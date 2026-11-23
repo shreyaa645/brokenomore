@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRightLeft,
   CheckCircle2,
   FileSpreadsheet,
   Flame,
@@ -20,8 +19,9 @@ import type {
   UserProfile,
 } from '../types';
 import { formatINR, formatRelativeTime } from '../utils/finance';
-import { CardIcon } from './CardIcon';
 import { AffordabilityBar } from './AffordabilityBar';
+import { AnimatedINR, SegmentedDotBar } from './HardwarePrimitives';
+import { SalaryCardCarousel } from './SalaryCardCarousel';
 
 interface DashboardTabProps {
   profile: UserProfile;
@@ -73,123 +73,113 @@ export function DashboardTab({
   const statusConfig =
     stats.statusMode === 'Chill Mode'
       ? {
-          bg: 'bg-[#E9F1EC]',
-          text: 'text-[#366144]',
-          border: 'border-[#C6DACD]',
+          bg: 'bg-[var(--hw-sage-soft)]',
+          text: 'text-[var(--hw-sage)]',
+          border: 'border-[var(--hw-sage-border)]',
+          tone: 'sage' as const,
           Icon: CheckCircle2,
         }
       : stats.statusMode === 'Watch Out'
         ? {
-            bg: 'bg-[#FBF3E4]',
-            text: 'text-[#8F5B14]',
-            border: 'border-[#E9D3A9]',
+            bg: 'bg-[var(--hw-amber-soft)]',
+            text: 'text-[var(--hw-amber-text)]',
+            border: 'border-[var(--hw-amber-border)]',
+            tone: 'amber' as const,
             Icon: AlertTriangle,
           }
         : {
-            bg: 'bg-[#FBEAE3]',
-            text: 'text-[#A83E1B]',
-            border: 'border-[#EAC1B2]',
+            bg: 'bg-[var(--hw-danger-soft)]',
+            text: 'text-[var(--hw-danger)]',
+            border: 'border-[var(--hw-danger-border)]',
+            tone: 'danger' as const,
             Icon: Flame,
           };
 
   const StatusIcon = statusConfig.Icon;
 
   return (
-    <div className="px-5 py-5 space-y-6">
-      {/* Remaining Total Salary & Safe-to-Spend Hero Card */}
+    <div className="px-5 py-5 space-y-5">
+      {/* Zone 1: Hero Remaining Salary Module */}
       <section
         aria-labelledby="remaining-salary-heading"
-        className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-5"
+        className="hw-module p-5 space-y-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1
               id="remaining-salary-heading"
-              className="text-xs font-semibold text-[#5C5852] tracking-wide"
+              className="text-xs font-semibold text-[var(--hw-ink-muted)]"
             >
               Remaining Total Salary
             </h1>
-            <p className="text-xs text-[#8A847A] mt-0.5">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-1">
               Safe-to-spend:{' '}
               <strong
                 data-testid="safe-to-spend-amount"
-                className="font-mono text-[#1E1E1E] tabular-nums"
+                className="font-mono text-[var(--hw-ink)] tabular-nums"
               >
                 {formatINR(stats.safeToSpendDaily)}/day
               </strong>{' '}
-              ({stats.remainingDaysInMonth}d left)
+              · {stats.remainingDaysInMonth}d left
             </p>
           </div>
 
           <span
             data-testid="budget-status-pill"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 ${statusConfig.bg} ${statusConfig.text} ${statusConfig.border}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${statusConfig.bg} ${statusConfig.text} ${statusConfig.border}`}
           >
             <StatusIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{stats.statusMode}</span>
           </span>
         </div>
 
-        <div className="mt-3.5 flex items-baseline gap-2">
-          <span
-            data-testid="remaining-salary-amount"
-            className="font-display text-[38px] leading-none font-extrabold tracking-tight text-[#1E1E1E] tabular-nums"
-          >
-            {formatINR(stats.remainingSalary)}
-          </span>
-          <span className="text-xs font-medium text-[#5C5852]">
-            of {formatINR(profile.monthlyAllowance)}
+        <div className="flex items-baseline gap-2.5 pt-0.5">
+          <AnimatedINR
+            value={stats.remainingSalary}
+            testId="remaining-salary-amount"
+            className="font-display text-[40px] leading-none font-bold tracking-tight text-[var(--hw-ink)]"
+          />
+          <span className="font-mono text-xs text-[var(--hw-ink-muted)] tabular-nums">
+            / {formatINR(profile.monthlyAllowance)}
           </span>
         </div>
 
-        {/* Spendable Pool Progress Bar */}
-        <div className="mt-4">
-          <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="text-[#5C5852]">Spendable pool used</span>
-            <span className="font-mono font-semibold text-[#1E1E1E] tabular-nums">
+        {/* Segmented Dot-Matrix Usage Bar */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--hw-ink-muted)]">Spendable pool used</span>
+            <span className="font-mono font-semibold text-[var(--hw-ink)] tabular-nums">
               {stats.budgetUsedPercent}%
             </span>
           </div>
-          <div
-            className="h-2.5 w-full rounded-full bg-[#E5DEC9] overflow-hidden"
-            role="progressbar"
-            aria-valuenow={stats.budgetUsedPercent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Monthly budget used"
-          >
-            <div
-              className={`h-full rounded-full transition-all duration-300 ease-out ${
-                stats.statusMode === 'Ramen Mode'
-                  ? 'bg-[#D96B43]'
-                  : stats.statusMode === 'Watch Out'
-                    ? 'bg-[#B67A28]'
-                    : 'bg-[#4A7C59]'
-              }`}
-              style={{ width: `${stats.budgetUsedPercent}%` }}
-            />
-          </div>
+          <SegmentedDotBar
+            percent={stats.budgetUsedPercent}
+            segments={24}
+            tone={statusConfig.tone}
+            size="md"
+            label="Monthly budget used"
+          />
         </div>
 
-        {/* 3-Column Footer */}
-        <div className="mt-4 pt-3.5 border-t border-[#E5DEC9] grid grid-cols-3 gap-2">
+        {/* 3 Clean Sub-Metrics */}
+        <div className="pt-4 border-t border-[var(--hw-border)] grid grid-cols-3 gap-3">
           <div>
-            <p className="text-[11px] text-[#5C5852]">Spent (Mo)</p>
-            <p className="font-mono text-sm font-bold text-[#1E1E1E] tabular-nums mt-0.5">
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">Spent (Mo)</p>
+            <p className="font-mono text-sm font-semibold text-[var(--hw-ink)] tabular-nums mt-0.5">
               {formatINR(stats.totalSpent)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#5C5852]">Savings Goal</p>
-            <p className="font-mono text-sm font-bold text-[#1E1E1E] tabular-nums mt-0.5">
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">Savings Goal</p>
+            <p className="font-mono text-sm font-semibold text-[var(--hw-ink)] tabular-nums mt-0.5">
               {formatINR(profile.savingsGoal)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#5C5852]">Savings Vault</p>
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">Savings Vault</p>
             <p
               data-testid="savings-vault-amount"
-              className="font-mono text-sm font-bold text-[#4A7C59] tabular-nums mt-0.5"
+              className="font-mono text-sm font-semibold text-[var(--hw-sage)] tabular-nums mt-0.5"
             >
               {formatINR(profile.savingsVault || 0)}
             </p>
@@ -197,167 +187,111 @@ export function DashboardTab({
         </div>
       </section>
 
-      {/* Dynamic Salary Cards (Envelopes) Horizontal Showcase */}
+      {/* Zone 2: Single-Card Swipeable Salary Envelope Carousel */}
       <section aria-labelledby="salary-cards-heading" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="salary-cards-heading" className="font-display text-base font-bold text-[#1E1E1E]">
-            Salary Cards ({cardBalances.length})
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <h2
+            id="salary-cards-heading"
+            className="font-display text-base font-bold text-[var(--hw-ink)]"
+          >
+            Salary Cards
           </h2>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onSimulatePaydayRollover}
-              className="h-9 px-2.5 rounded-xl bg-[#E9F1EC] hover:bg-[#DCE9E1] border border-[#C6DACD] text-[#366144] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+              className="h-9 px-3 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <PiggyBank className="w-3.5 h-3.5" aria-hidden="true" />
+              <PiggyBank className="w-3.5 h-3.5 text-[var(--hw-sage)]" aria-hidden="true" />
               <span>Rollover</span>
             </button>
             <button
               type="button"
               onClick={onOpenCardSetup}
               aria-label="Edit Salary Cards"
-              className="h-9 px-2.5 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-[#1E1E1E] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+              className="h-9 px-3 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#D96B43]" aria-hidden="true" />
+              <SlidersHorizontal
+                className="w-3.5 h-3.5 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]"
+                aria-hidden="true"
+              />
               <span>Edit</span>
             </button>
           </div>
         </div>
 
-        <div className="flex gap-3 overflow-x-auto pb-2 -mx-5 px-5 snap-x snap-mandatory">
-          {cardBalances.map((cb) => {
-            const isLowOrOver = cb.status === 'danger' || cb.remaining <= 500;
-            const barColor =
-              cb.status === 'danger'
-                ? 'bg-[#D96B43]'
-                : cb.status === 'warning'
-                  ? 'bg-[#B67A28]'
-                  : 'bg-[#4A7C59]';
+        <SalaryCardCarousel
+          cardBalances={cardBalances}
+          onOpenScanPayForCard={onOpenScanPayForCard}
+          onOpenCoverTransfer={onOpenCoverTransfer}
+        />
+      </section>
 
-            return (
-              <article
-                key={cb.card.id}
-                data-testid={`salary-card-${cb.card.id}`}
-                className="w-[238px] shrink-0 snap-start rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] flex items-center justify-center text-[#D96B43] shrink-0">
-                      <CardIcon icon={cb.card.icon} className="w-4 h-4" />
-                    </div>
-                    <h3 className="font-display text-xs font-bold text-[#1E1E1E] leading-snug line-clamp-2">
-                      {cb.card.name}
-                    </h3>
-                  </div>
+      {/* Zone 3: 2-Column Tactile Glass Quick Actions + What-If Affordability */}
+      <section aria-label="Smart import shortcuts" className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={onOpenStatementImport}
+            className="h-14 px-4 rounded-[18px] glass-btn text-left flex items-center gap-3 cursor-pointer"
+          >
+            <span className="w-9 h-9 rounded-xl bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] flex items-center justify-center text-[var(--hw-sage)] shrink-0">
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-[var(--hw-ink)] truncate">
+                Import Statement
+              </span>
+              <span className="block text-[10px] text-[var(--hw-ink-muted)] truncate">
+                CSV · PDF · +100 XP
+              </span>
+            </span>
+          </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenScanPayForCard(cb.card.id)}
-                    aria-label={`Pay from ${cb.card.name}`}
-                    className="h-8 px-2.5 rounded-lg bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    <QrCode className="w-3 h-3" aria-hidden="true" />
-                    <span>Pay</span>
-                  </button>
-                </div>
-
-                <div>
-                  <p className="text-[10px] text-[#5C5852]">Remaining Balance</p>
-                  <p
-                    className={`font-mono text-xl font-extrabold tabular-nums mt-0.5 ${
-                      cb.remaining < 0
-                        ? 'text-[#B84B24]'
-                        : cb.status === 'danger'
-                          ? 'text-[#B84B24]'
-                          : 'text-[#1E1E1E]'
-                    }`}
-                  >
-                    {formatINR(cb.remaining)}
-                  </p>
-                  <p className="text-[11px] text-[#5C5852] mt-0.5 font-mono tabular-nums">
-                    {formatINR(cb.spent)} / {formatINR(cb.card.allocatedAmount)}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="h-2 w-full rounded-full bg-[#E5DEC9] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                      style={{ width: `${cb.percentUsed}%` }}
-                    />
-                  </div>
-
-                  {isLowOrOver ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCoverTransfer(cb.card.id)}
-                      className="w-full h-9 rounded-xl bg-[#FDF1EC] hover:bg-[#F9E2D8] border border-[#EAC1B2] text-[#A83E1B] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Cover from Another Card</span>
-                    </button>
-                  ) : (
-                    <div className="flex items-center justify-between text-[11px] text-[#5C5852]">
-                      <span>{cb.percentUsed}% used</span>
-                      <button
-                        type="button"
-                        onClick={() => onOpenCoverTransfer(cb.card.id)}
-                        className="text-[#5C5852] hover:text-[#1E1E1E] font-medium underline underline-offset-2 cursor-pointer"
-                      >
-                        Top up
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+          <button
+            type="button"
+            onClick={onNavigateAiDrop}
+            className="h-14 px-4 rounded-[18px] glass-btn text-left flex items-center gap-3 cursor-pointer"
+          >
+            <span className="w-9 h-9 rounded-xl bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] flex items-center justify-center text-[var(--hw-amber-text)] shrink-0">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-[var(--hw-ink)] truncate">
+                AI Quick Drop
+              </span>
+              <span className="block text-[10px] text-[var(--hw-ink-muted)] truncate">
+                Text · Receipt · Paste
+              </span>
+            </span>
+          </button>
         </div>
+
+        <AffordabilityBar profile={profile} cardBalances={cardBalances} stats={stats} />
       </section>
 
-      {/* Bank Statement Import & Quick AI Drop Actions */}
-      <section aria-label="Smart import shortcuts" className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenStatementImport}
-          className="h-12 px-3 rounded-xl bg-[#FAF8F5] hover:bg-[#F2EDE4] border border-[#E5DEC9] text-[#1E1E1E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <FileSpreadsheet className="w-4 h-4 text-[#4A7C59] shrink-0" aria-hidden="true" />
-          <span className="truncate">Import Statement</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onNavigateAiDrop}
-          className="h-12 px-3 rounded-xl bg-[#FAF8F5] hover:bg-[#F2EDE4] border border-[#E5DEC9] text-[#1E1E1E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <Sparkles className="w-4 h-4 text-[#D96B43] shrink-0" aria-hidden="true" />
-          <span className="truncate">AI Drop / Paste</span>
-        </button>
-      </section>
-
-      {/* What-If Affordability Check */}
-      <AffordabilityBar profile={profile} cardBalances={cardBalances} stats={stats} />
-
-      {/* Recent Transactions Feed */}
-      <section aria-labelledby="recent-tx-heading">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <h2 id="recent-tx-heading" className="font-display text-base font-bold text-[#1E1E1E]">
+      {/* Zone 4: Breathable Recent Transactions Feed */}
+      <section aria-labelledby="recent-tx-heading" className="hw-module p-5 space-y-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <h2
+            id="recent-tx-heading"
+            className="font-display text-base font-bold text-[var(--hw-ink)]"
+          >
             This Month&rsquo;s Spends
           </h2>
 
           <div
             role="group"
             aria-label="Filter transactions"
-            className="inline-flex items-center p-0.5 rounded-xl bg-[#F2EDE4] border border-[#E5DEC9]"
+            className="inline-flex items-center p-1 rounded-xl bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]"
           >
             <button
               type="button"
               onClick={() => setFilterMode('all')}
-              className={`px-3 min-h-[34px] text-xs font-semibold rounded-[10px] transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 min-h-[32px] text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                 filterMode === 'all'
-                  ? 'bg-[#FAF8F5] text-[#1E1E1E] shadow-xs'
-                  : 'text-[#5C5852] hover:text-[#1E1E1E]'
+                  ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                  : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
               }`}
             >
               All ({transactions.length})
@@ -365,10 +299,10 @@ export function DashboardTab({
             <button
               type="button"
               onClick={() => setFilterMode('impulse')}
-              className={`px-3 min-h-[34px] text-xs font-semibold rounded-[10px] transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 min-h-[32px] text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                 filterMode === 'impulse'
-                  ? 'bg-[#FAF8F5] text-[#D96B43] shadow-xs'
-                  : 'text-[#5C5852] hover:text-[#1E1E1E]'
+                  ? 'bg-[var(--hw-amber)] text-[#181818] shadow-xs'
+                  : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
               }`}
             >
               Impulse ({stats.impulseCount})
@@ -377,48 +311,50 @@ export function DashboardTab({
         </div>
 
         {visibleTransactions.length === 0 ? (
-          <div className="rounded-2xl bg-[#F2EDE4]/60 border border-[#E5DEC9] p-6 text-center">
-            <p className="font-display text-sm font-bold text-[#1E1E1E]">
+          <div className="rounded-2xl bg-[var(--hw-surface-alt)]/55 border border-[var(--hw-border)] p-6 text-center">
+            <p className="font-display text-sm font-bold text-[var(--hw-ink)]">
               {filterMode === 'impulse' ? 'Zero impulse spends this month' : 'No expenses logged yet'}
             </p>
-            <p className="text-xs text-[#5C5852] mt-1 leading-relaxed">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-1 leading-relaxed">
               {filterMode === 'impulse'
                 ? 'Your streak is spotless. Keep those late-night cravings in check.'
                 : 'Tap Scan & Pay below or import your bank statement to populate your cards.'}
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-[#E5DEC9]/80 border-t border-b border-[#E5DEC9]">
+          <ul className="divide-y divide-[var(--hw-border)]">
             {visibleTransactions.map((tx) => {
               const cardName = tx.cardId ? cardNameById.get(tx.cardId) : undefined;
               return (
                 <li
                   key={tx.id}
                   data-testid="transaction-row"
-                  className="py-3.5 flex items-center justify-between gap-3"
+                  className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-[#1E1E1E] truncate">{tx.title}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-semibold text-[var(--hw-ink)] truncate">
+                        {tx.title}
+                      </p>
                       {tx.isImpulse && (
-                        <span className="text-[11px] font-semibold text-[#B84B24] whitespace-nowrap shrink-0">
+                        <span className="text-[11px] font-semibold text-[var(--hw-danger)] whitespace-nowrap shrink-0">
                           · Impulse
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-[#5C5852]">
+                    <div className="mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--hw-ink-muted)]">
                       <span>{cardName ?? tx.category}</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1">
                         {tx.source === 'upi-scan-pay' && (
-                          <QrCode className="w-3 h-3 text-[#D96B43]" aria-hidden="true" />
+                          <QrCode className="w-3 h-3 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]" aria-hidden="true" />
                         )}
                         {(tx.source === 'ai-text' || tx.source === 'order-paste') && (
-                          <Sparkles className="w-3 h-3 text-[#D96B43]" aria-hidden="true" />
+                          <Sparkles className="w-3 h-3 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]" aria-hidden="true" />
                         )}
                         {(tx.source === 'ai-receipt' || tx.source === 'bank-statement') && (
-                          <Receipt className="w-3 h-3 text-[#4A7C59]" aria-hidden="true" />
+                          <Receipt className="w-3 h-3 text-[var(--hw-sage)]" aria-hidden="true" />
                         )}
                         <span>{SOURCE_LABELS[tx.source]}</span>
                       </span>
@@ -428,14 +364,14 @@ export function DashboardTab({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className="font-mono text-sm font-bold text-[#1E1E1E] tabular-nums">
+                    <span className="font-mono text-sm font-semibold text-[var(--hw-ink)] tabular-nums">
                       {formatINR(tx.amount)}
                     </span>
                     <button
                       type="button"
                       onClick={() => onDeleteTransaction(tx.id)}
                       aria-label={`Delete ${tx.title}`}
-                      className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#8A847A] hover:text-[#B84B24] hover:bg-[#FDF1EC] transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-xl text-[var(--hw-ink-subtle)] hover:text-[var(--hw-danger)] hover:bg-[var(--hw-danger-soft)] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>

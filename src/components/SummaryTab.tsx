@@ -20,6 +20,7 @@ import {
 import { formatINR } from '../utils/finance';
 import { AffordabilityBar } from './AffordabilityBar';
 import { CardIcon } from './CardIcon';
+import { SegmentedDotBar } from './HardwarePrimitives';
 
 interface SummaryTabProps {
   profile: UserProfile;
@@ -82,7 +83,7 @@ export function SummaryTab({
 
     return (
       <div className="px-5 py-5 space-y-5">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -91,17 +92,17 @@ export function SummaryTab({
               setDetailFilter('all');
             }}
             aria-label="Back to all monthly summaries"
-            className="min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl text-[#1E1E1E] hover:bg-[#F2EDE4] cursor-pointer"
+            className="w-10 h-10 rounded-full glass-btn flex items-center justify-center cursor-pointer shrink-0"
           >
-            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </button>
           <div>
-            <h1 className="font-display text-lg font-extrabold text-[#1E1E1E]">
+            <h1 className="font-display text-lg font-bold text-[var(--hw-ink)]">
               {selectedMonth.label}
             </h1>
-            <p className="text-xs text-[#5C5852]">
+            <p className="text-xs text-[var(--hw-ink-muted)]">
               {selectedMonth.transactions.length} transactions · Savings rate{' '}
-              <span className="font-mono font-semibold text-[#4A7C59]">
+              <span className="font-mono font-semibold text-[var(--hw-sage)]">
                 {selectedMonth.savingsRatePercent}%
               </span>
             </p>
@@ -109,24 +110,24 @@ export function SummaryTab({
         </div>
 
         {/* Month KPI Summary */}
-        <section className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 grid grid-cols-3 gap-2">
+        <section className="hw-module p-5 grid grid-cols-3 gap-3">
           <div>
-            <p className="text-[11px] text-[#5C5852]">Salary</p>
-            <p className="font-mono text-sm font-bold text-[#1E1E1E] tabular-nums mt-0.5">
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">Salary</p>
+            <p className="font-mono text-sm font-semibold text-[var(--hw-ink)] tabular-nums mt-0.5">
               {formatINR(selectedMonth.income)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#5C5852]">Total Spent</p>
-            <p className="font-mono text-sm font-bold text-[#D96B43] tabular-nums mt-0.5">
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">Total Spent</p>
+            <p className="font-mono text-sm font-semibold text-[var(--hw-danger)] tabular-nums mt-0.5">
               {formatINR(selectedMonth.totalSpent)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#5C5852]">Net Saved</p>
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">Net Saved</p>
             <p
-              className={`font-mono text-sm font-bold tabular-nums mt-0.5 ${
-                selectedMonth.netSaved >= 0 ? 'text-[#4A7C59]' : 'text-[#B84B24]'
+              className={`font-mono text-sm font-semibold tabular-nums mt-0.5 ${
+                selectedMonth.netSaved >= 0 ? 'text-[var(--hw-sage)]' : 'text-[var(--hw-danger)]'
               }`}
             >
               {formatINR(selectedMonth.netSaved)}
@@ -136,14 +137,14 @@ export function SummaryTab({
 
         {/* Highest Impulse Callout */}
         {selectedMonth.highestImpulseTx && (
-          <div className="rounded-2xl bg-[#FBEAE3] border border-[#EAC1B2] px-4 py-3 flex items-center justify-between gap-3">
+          <div className="rounded-[20px] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] px-5 py-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold text-[#A83E1B]">Highest Impulse Spend</p>
-              <p className="text-xs font-semibold text-[#1E1E1E] truncate mt-0.5">
+              <p className="text-[11px] font-bold text-[var(--hw-danger)]">Highest Impulse Spend</p>
+              <p className="text-xs font-semibold text-[var(--hw-ink)] truncate mt-0.5">
                 {selectedMonth.highestImpulseTx.title}
               </p>
             </div>
-            <span className="font-mono text-sm font-bold text-[#A83E1B] tabular-nums shrink-0">
+            <span className="font-mono text-sm font-bold text-[var(--hw-danger)] tabular-nums shrink-0">
               {formatINR(selectedMonth.highestImpulseTx.amount)}
             </span>
           </div>
@@ -151,56 +152,53 @@ export function SummaryTab({
 
         {/* Every Salary Card Allocated vs Actual Spend */}
         <section aria-labelledby="month-cards-heading" className="space-y-3">
-          <h2 id="month-cards-heading" className="font-display text-sm font-bold text-[#1E1E1E]">
+          <h2 id="month-cards-heading" className="font-display text-sm font-bold text-[var(--hw-ink)]">
             Salary Cards — Allocated vs Actual
           </h2>
           <div className="space-y-2.5">
             {selectedMonth.cardBreakdowns.map((cb) => (
               <div
                 key={cb.card.id}
-                className="rounded-xl bg-[#F2EDE4] border border-[#E5DEC9] p-3.5 space-y-2"
+                className="hw-module p-4 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <CardIcon icon={cb.card.icon} className="w-4 h-4 text-[#D96B43] shrink-0" />
-                    <span className="text-xs font-bold text-[#1E1E1E] truncate">
+                    <CardIcon icon={cb.card.icon} className="w-4 h-4 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] shrink-0" />
+                    <span className="text-xs font-bold text-[var(--hw-ink)] truncate">
                       {cb.card.name}
                     </span>
                   </div>
                   <span className="font-mono text-xs tabular-nums shrink-0">
-                    <strong className="text-[#1E1E1E]">{formatINR(cb.spent)}</strong>
-                    <span className="text-[#8A847A]"> / {formatINR(cb.card.allocatedAmount)}</span>
+                    <strong className="text-[var(--hw-ink)]">{formatINR(cb.spent)}</strong>
+                    <span className="text-[var(--hw-ink-muted)]"> / {formatINR(cb.card.allocatedAmount)}</span>
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#E5DEC9] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      cb.status === 'danger'
-                        ? 'bg-[#D96B43]'
-                        : cb.status === 'warning'
-                          ? 'bg-[#B67A28]'
-                          : 'bg-[#4A7C59]'
-                    }`}
-                    style={{ width: `${cb.percentUsed}%` }}
-                  />
-                </div>
+                <SegmentedDotBar
+                  percent={cb.percentUsed}
+                  segments={20}
+                  tone={cb.status === 'danger' ? 'danger' : cb.status === 'warning' ? 'amber' : 'sage'}
+                  size="sm"
+                  label={`${cb.card.name} ${cb.percentUsed}% used`}
+                />
               </div>
             ))}
           </div>
         </section>
 
         {/* Searchable / Filterable Transactions for Selected Month */}
-        <section aria-labelledby="month-tx-heading" className="space-y-3">
+        <section aria-labelledby="month-tx-heading" className="hw-module p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="month-tx-heading" className="font-display text-sm font-bold text-[#1E1E1E]">
+            <h2 id="month-tx-heading" className="font-display text-sm font-bold text-[var(--hw-ink)]">
               Month Transactions
             </h2>
-            <div className="inline-flex p-0.5 rounded-xl bg-[#F2EDE4] border border-[#E5DEC9]">
+            <div className="inline-flex p-1 rounded-xl bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]">
               <button
                 type="button"
                 onClick={() => setDetailFilter('all')}
                 className={`px-2.5 h-7 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                  detailFilter === 'all' ? 'bg-[#FAF8F5] text-[#1E1E1E]' : 'text-[#5C5852]'
+                  detailFilter === 'all'
+                    ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                    : 'text-[var(--hw-ink-muted)]'
                 }`}
               >
                 All
@@ -209,7 +207,9 @@ export function SummaryTab({
                 type="button"
                 onClick={() => setDetailFilter('impulse')}
                 className={`px-2.5 h-7 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                  detailFilter === 'impulse' ? 'bg-[#FAF8F5] text-[#D96B43]' : 'text-[#5C5852]'
+                  detailFilter === 'impulse'
+                    ? 'bg-[var(--hw-amber)] text-[#181818] shadow-xs'
+                    : 'text-[var(--hw-ink-muted)]'
                 }`}
               >
                 Impulse
@@ -219,7 +219,7 @@ export function SummaryTab({
 
           <div className="relative">
             <Search
-              className="w-4 h-4 text-[#8A847A] absolute left-3.5 top-1/2 -translate-y-1/2"
+              className="w-4 h-4 text-[var(--hw-ink-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
             <label htmlFor="month-tx-search" className="sr-only">
@@ -231,26 +231,26 @@ export function SummaryTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search in ${selectedMonth.label}...`}
-              className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-xs text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+              className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-xs text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] focus:outline-none focus:border-[var(--hw-amber)]"
             />
           </div>
 
           {filteredMonthTxs.length === 0 ? (
-            <p className="text-xs text-[#5C5852] text-center py-6">
+            <p className="text-xs text-[var(--hw-ink-muted)] text-center py-6">
               No matching transactions in {selectedMonth.label}.
             </p>
           ) : (
-            <ul className="divide-y divide-[#E5DEC9]/80 border-t border-b border-[#E5DEC9]">
+            <ul className="divide-y divide-[var(--hw-border)]">
               {filteredMonthTxs.map((tx) => (
                 <li key={tx.id} className="py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#1E1E1E] truncate">
+                    <p className="text-xs font-semibold text-[var(--hw-ink)] truncate">
                       {tx.title}
                       {tx.isImpulse && (
-                        <span className="text-[#B84B24] ml-1.5">· Impulse</span>
+                        <span className="text-[var(--hw-danger)] ml-1.5">· Impulse</span>
                       )}
                     </p>
-                    <p className="text-[11px] text-[#5C5852] mt-0.5">
+                    <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">
                       {tx.category} ·{' '}
                       {new Date(tx.timestamp).toLocaleDateString('en-IN', {
                         day: 'numeric',
@@ -258,7 +258,7 @@ export function SummaryTab({
                       })}
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-bold text-[#1E1E1E] tabular-nums shrink-0">
+                  <span className="font-mono text-xs font-semibold text-[var(--hw-ink)] tabular-nums shrink-0">
                     {formatINR(tx.amount)}
                   </span>
                 </li>
@@ -271,22 +271,22 @@ export function SummaryTab({
   }
 
   return (
-    <div className="px-5 py-5 space-y-6">
+    <div className="px-5 py-5 space-y-5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="font-display text-lg font-extrabold text-[#1E1E1E]">
+          <h1 className="font-display text-lg font-bold text-[var(--hw-ink)]">
             Expense Summary
           </h1>
-          <p className="text-xs text-[#5C5852] mt-0.5">
+          <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5">
             Multi-month trends &amp; monthly card drill-downs
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenRoastCard}
-          className="h-10 px-3 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-xs font-semibold text-[#1E1E1E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="h-10 px-3.5 rounded-full glass-btn text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
-          <Flame className="w-3.5 h-3.5 text-[#D96B43]" aria-hidden="true" />
+          <Flame className="w-3.5 h-3.5 text-[var(--hw-orange)]" aria-hidden="true" />
           <span>Roast Card</span>
         </button>
       </div>
@@ -302,7 +302,7 @@ export function SummaryTab({
       <div
         role="group"
         aria-label="Analytics timeframe"
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-5 px-5"
+        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-5 px-5"
       >
         {TIMEFRAMES.map((tf) => {
           const active = timeframe === tf.id;
@@ -312,10 +312,8 @@ export function SummaryTab({
               type="button"
               onClick={() => setTimeframe(tf.id)}
               aria-pressed={active}
-              className={`h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
-                active
-                  ? 'bg-[#1E1E1E] text-[#FAF8F5] border-[#1E1E1E]'
-                  : 'bg-[#F2EDE4] text-[#5C5852] border-[#E5DEC9] hover:text-[#1E1E1E]'
+              className={`h-9 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                active ? 'glass-btn-amber' : 'glass-btn'
               }`}
             >
               {tf.label}
@@ -327,67 +325,68 @@ export function SummaryTab({
       {/* 4-KPI Summary Card */}
       <section
         aria-label="Timeframe KPI totals"
-        className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 grid grid-cols-2 gap-3.5"
+        className="hw-module p-5 grid grid-cols-2 gap-4"
       >
         <div>
-          <p className="text-[11px] text-[#5C5852]">Total Income</p>
-          <p className="font-mono text-lg font-extrabold text-[#1E1E1E] tabular-nums mt-0.5">
+          <p className="text-[11px] text-[var(--hw-ink-muted)]">Total Income</p>
+          <p className="font-mono text-lg font-bold text-[var(--hw-ink)] tabular-nums mt-0.5">
             {formatINR(kpis.totalIncome)}
           </p>
         </div>
         <div>
-          <p className="text-[11px] text-[#5C5852]">Total Spent</p>
-          <p className="font-mono text-lg font-extrabold text-[#D96B43] tabular-nums mt-0.5">
+          <p className="text-[11px] text-[var(--hw-ink-muted)]">Total Spent</p>
+          <p className="font-mono text-lg font-bold text-[var(--hw-danger)] tabular-nums mt-0.5">
             {formatINR(kpis.totalSpent)}
           </p>
         </div>
-        <div className="pt-3 border-t border-[#E5DEC9]">
-          <p className="text-[11px] text-[#5C5852]">Net Saved</p>
+        <div className="pt-3.5 border-t border-[var(--hw-border)]">
+          <p className="text-[11px] text-[var(--hw-ink-muted)]">Net Saved</p>
           <p
             className={`font-mono text-base font-bold tabular-nums mt-0.5 ${
-              kpis.netSaved >= 0 ? 'text-[#4A7C59]' : 'text-[#B84B24]'
+              kpis.netSaved >= 0 ? 'text-[var(--hw-sage)]' : 'text-[var(--hw-danger)]'
             }`}
           >
             {formatINR(kpis.netSaved)}
           </p>
         </div>
-        <div className="pt-3 border-t border-[#E5DEC9]">
-          <p className="text-[11px] text-[#5C5852]">Savings Rate</p>
-          <p className="font-mono text-base font-bold text-[#1E1E1E] tabular-nums mt-0.5">
+        <div className="pt-3.5 border-t border-[var(--hw-border)]">
+          <p className="text-[11px] text-[var(--hw-ink-muted)]">Savings Rate</p>
+          <p className="font-mono text-base font-bold text-[var(--hw-ink)] tabular-nums mt-0.5">
             {kpis.savingsRatePercent}%
           </p>
         </div>
       </section>
 
       {/* Category Breakdown Bars */}
-      <section aria-labelledby="category-breakdown-heading" className="space-y-3">
+      <section aria-labelledby="category-breakdown-heading" className="hw-module p-5 space-y-3.5">
         <h2
           id="category-breakdown-heading"
-          className="font-display text-sm font-bold text-[#1E1E1E]"
+          className="font-display text-sm font-bold text-[var(--hw-ink)]"
         >
           Category Breakdown
         </h2>
 
         {kpis.categoryBreakdown.length === 0 ? (
-          <p className="text-xs text-[#5C5852] rounded-2xl bg-[#F2EDE4]/60 border border-[#E5DEC9] p-4 text-center">
+          <p className="text-xs text-[var(--hw-ink-muted)] py-4 text-center">
             No transactions recorded for this timeframe yet.
           </p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {kpis.categoryBreakdown.map((item) => (
-              <div key={item.category} className="space-y-1">
+              <div key={item.category} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[#1E1E1E]">{item.category}</span>
-                  <span className="font-mono tabular-nums text-[#5C5852]">
-                    <strong className="text-[#1E1E1E]">{formatINR(item.amount)}</strong> ({item.percent}%)
+                  <span className="font-medium text-[var(--hw-ink)]">{item.category}</span>
+                  <span className="font-mono tabular-nums text-[var(--hw-ink-muted)]">
+                    <strong className="text-[var(--hw-ink)]">{formatINR(item.amount)}</strong> ({item.percent}%)
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#E5DEC9]/80 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#D96B43]"
-                    style={{ width: `${Math.max(4, item.percent)}%` }}
-                  />
-                </div>
+                <SegmentedDotBar
+                  percent={Math.max(4, item.percent)}
+                  segments={20}
+                  tone="amber"
+                  size="sm"
+                  label={`${item.category} ${item.percent}%`}
+                />
               </div>
             ))}
           </div>
@@ -396,52 +395,52 @@ export function SummaryTab({
 
       {/* Clickable Monthly Summary Cards */}
       <section aria-labelledby="monthly-cards-heading" className="space-y-3">
-        <div className="flex items-baseline justify-between">
-          <h2 id="monthly-cards-heading" className="font-display text-base font-bold text-[#1E1E1E]">
+        <div className="flex items-baseline justify-between px-0.5">
+          <h2 id="monthly-cards-heading" className="font-display text-base font-bold text-[var(--hw-ink)]">
             Monthly Drill-Down Cards
           </h2>
-          <span className="text-xs text-[#5C5852]">Tap any month</span>
+          <span className="text-xs text-[var(--hw-ink-muted)]">Tap any month</span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {monthlySummaries.map((month) => (
             <button
               key={month.monthKey}
               type="button"
               data-testid={`month-card-${month.monthKey}`}
               onClick={() => setSelectedMonthKey(month.monthKey)}
-              className="w-full text-left rounded-2xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] p-4 transition-colors cursor-pointer space-y-2.5"
+              className="w-full text-left hw-module hover:border-[var(--hw-border-strong)] active:scale-[0.99] p-5 transition-all cursor-pointer space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-display text-sm font-extrabold text-[#1E1E1E]">
+                  <h3 className="font-display text-sm font-bold text-[var(--hw-ink)]">
                     {month.label}
                   </h3>
-                  <p className="text-[11px] text-[#5C5852] mt-0.5">
+                  <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">
                     Top card: {month.topCardName} ({formatINR(month.topCardSpent)})
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span
                     className={`font-mono text-xs font-bold tabular-nums ${
-                      month.netSaved >= 0 ? 'text-[#4A7C59]' : 'text-[#B84B24]'
+                      month.netSaved >= 0 ? 'text-[var(--hw-sage)]' : 'text-[var(--hw-danger)]'
                     }`}
                   >
                     {month.netSaved >= 0 ? `+${formatINR(month.netSaved)}` : formatINR(month.netSaved)}
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[#8A847A]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[var(--hw-ink-subtle)]" aria-hidden="true" />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-[#5C5852] pt-2 border-t border-[#E5DEC9]">
+              <div className="flex items-center justify-between text-[11px] text-[var(--hw-ink-muted)] pt-2.5 border-t border-[var(--hw-border)]">
                 <span>
                   Spent{' '}
-                  <strong className="font-mono text-[#1E1E1E] tabular-nums">
+                  <strong className="font-mono text-[var(--hw-ink)] tabular-nums">
                     {formatINR(month.totalSpent)}
                   </strong>{' '}
                   / {formatINR(month.income)}
                 </span>
-                <span className="font-mono font-semibold text-[#4A7C59] tabular-nums">
+                <span className="font-mono font-semibold text-[var(--hw-sage)] tabular-nums">
                   {month.savingsRatePercent}% saved
                 </span>
               </div>

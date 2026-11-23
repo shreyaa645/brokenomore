@@ -4,10 +4,10 @@ import {
   Check,
   Copy,
   Download,
-  Flame,
   Loader2,
   Plus,
   RefreshCw,
+  Zap,
 } from 'lucide-react';
 import type {
   AiFinancialAnalysis,
@@ -17,8 +17,10 @@ import type {
   Quest,
   UserProfile,
 } from '../types';
+import type { ThemeMode } from '../hooks/useTheme';
 import { formatINR } from '../utils/finance';
 import { buildShareableRoastText, downloadRoastCardPng } from '../utils/cardExport';
+import { SegmentedDotBar } from './HardwarePrimitives';
 
 interface RoastCardTabProps {
   profile: UserProfile;
@@ -26,6 +28,7 @@ interface RoastCardTabProps {
   levelInfo: LevelInfo;
   analysis: AiFinancialAnalysis | null;
   existingQuests: Quest[];
+  theme: ThemeMode;
   isRefreshing: boolean;
   aiError: string | null;
   onRefreshAnalysis: () => void;
@@ -39,6 +42,7 @@ export function RoastCardTab({
   levelInfo,
   analysis,
   existingQuests,
+  theme,
   isRefreshing,
   aiError,
   onRefreshAnalysis,
@@ -48,7 +52,7 @@ export function RoastCardTab({
   const [copied, setCopied] = useState(false);
 
   const monthLabel = new Date().toLocaleDateString('en-IN', {
-    month: 'long',
+    month: 'short',
     year: 'numeric',
   });
 
@@ -75,19 +79,19 @@ export function RoastCardTab({
   };
 
   const handleDownloadCard = () => {
-    downloadRoastCardPng(profile, stats, levelInfo, analysis);
-    onNotify('Story Card downloaded', 'Saved as a crisp 9:16 PNG for Instagram Stories.');
+    downloadRoastCardPng(profile, stats, levelInfo, analysis, theme);
+    onNotify('Story Card downloaded', 'Saved as a crisp 1080×1920 Braun Hardware PNG.');
   };
 
   return (
     <div className="px-5 py-5 space-y-5">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-display text-lg font-extrabold text-[#1E1E1E]">
+          <h1 className="font-display text-lg font-bold text-[var(--hw-ink)]">
             Money Vibe Report
           </h1>
-          <p className="text-xs text-[#5C5852] mt-0.5">
-            9:16 Shareable Story Card · Smart AI Coach
+          <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5">
+            9:16 Shareable Story Card · Soft Hardware Edition
           </p>
         </div>
       </div>
@@ -95,116 +99,134 @@ export function RoastCardTab({
       {aiError && (
         <div
           role="alert"
-          className="flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+          className="flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span className="leading-relaxed">{aiError}</span>
         </div>
       )}
 
-      {/* 9:16 Editorial Story Card Preview */}
+      {/* 9:16 Braun Soft Hardware Story Card Preview */}
       <article
         data-testid="roast-story-card"
         aria-label="Shareable Money Vibe Report Card"
-        className="relative mx-auto w-full max-w-[348px] aspect-[9/16] rounded-3xl bg-[#FAF8F5] border border-[#1E1E1E]/20 shadow-sm overflow-hidden flex flex-col"
+        className="relative mx-auto w-full max-w-[348px] aspect-[9/16] rounded-[24px] hw-dot-grid border border-[var(--hw-border-strong)] shadow-md overflow-hidden flex flex-col"
       >
-        {/* Top Masthead Band */}
-        <div className="bg-[#1E1E1E] text-[#FAF8F5] px-5 py-3.5 shrink-0">
-          <div className="flex items-center justify-between text-[11px] text-[#D3CCC1]">
-            <span className="font-display font-bold tracking-tight text-[#FAF8F5] text-sm">
+        {/* Top Hardware Plate */}
+        <div className="bg-[var(--hw-surface)] border-b border-[var(--hw-border)] px-5 py-3.5 shrink-0">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-display font-bold tracking-tight text-[var(--hw-ink)] text-sm">
               BrokeNoMore
             </span>
-            <span className="font-mono">{monthLabel}</span>
+            <span className="font-mono text-[10px] text-[var(--hw-ink-muted)] uppercase tracking-wider">
+              {monthLabel}
+            </span>
           </div>
-          <p className="text-[11px] font-medium text-[#E59373] mt-0.5">
-            {profile.name}&rsquo;s Money Vibe Report
+          <p className="font-mono text-[10px] text-[var(--hw-ink-muted)] mt-0.5">
+            {profile.name}&rsquo;s Money Vibe · Lvl {levelInfo.level}
           </p>
         </div>
 
-        {/* Center Editorial Body */}
-        <div className="flex-1 px-5 py-3.5 flex flex-col justify-between gap-2.5 min-h-0">
-          <div>
-            <p className="text-[10px] font-medium text-[#8A847A]">Your Spending Archetype</p>
-            <h2 className="font-display text-[22px] font-extrabold leading-[1.12] tracking-tight text-[#1E1E1E] mt-0.5 text-balance">
+        {/* Center Hairline Bento Modules */}
+        <div className="flex-1 p-4 flex flex-col justify-between gap-2.5 min-h-0">
+          {/* Signal Amber Persona Module */}
+          <div className="rounded-2xl bg-[var(--hw-surface)] border border-[var(--hw-border)] p-3.5 space-y-1.5">
+            <span className="inline-block font-mono text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-[var(--hw-amber)] text-[#181818]">
+              Spending Archetype
+            </span>
+            <h2 className="font-display text-[20px] font-bold leading-[1.15] tracking-tight text-[var(--hw-ink)] text-balance">
               {personaTitle}
             </h2>
           </div>
 
-          {/* 3-Metric Editorial Strip */}
-          <div className="grid grid-cols-3 gap-2 py-2.5 px-3 rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9]">
-            <div>
-              <p className="text-[10px] text-[#5C5852]">Streak</p>
-              <p className="font-mono text-[13px] font-bold text-[#D96B43] tabular-nums mt-0.5 flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          {/* 3-Metric Hairline Bento Strip */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] p-2.5">
+              <p className="text-[10px] text-[var(--hw-ink-muted)]">Streak</p>
+              <p className="font-mono text-xs font-bold text-[var(--hw-ink)] tabular-nums mt-0.5 flex items-center gap-0.5">
+                <Zap className="w-3 h-3 text-[var(--hw-amber-deep)] fill-[var(--hw-amber)] shrink-0" aria-hidden="true" />
                 <span>{profile.streakDays}d</span>
               </p>
             </div>
-            <div>
-              <p className="text-[10px] text-[#5C5852]">Impulse</p>
-              <p className="font-mono text-[13px] font-bold text-[#1E1E1E] tabular-nums mt-0.5">
+            <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] p-2.5">
+              <p className="text-[10px] text-[var(--hw-ink-muted)]">Impulse</p>
+              <p className="font-mono text-xs font-bold text-[var(--hw-danger)] tabular-nums mt-0.5">
                 {stats.impulseRatioPercent}%
               </p>
             </div>
-            <div>
-              <p className="text-[10px] text-[#5C5852]">Safe / Day</p>
-              <p className="font-mono text-[13px] font-bold text-[#4A7C59] tabular-nums mt-0.5 truncate">
+            <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] p-2.5">
+              <p className="text-[10px] text-[var(--hw-ink-muted)]">Safe / Day</p>
+              <p className="font-mono text-xs font-bold text-[var(--hw-sage)] tabular-nums mt-0.5 truncate">
                 {formatINR(stats.safeToSpendDaily)}
               </p>
             </div>
           </div>
 
-          {/* Top Category Line */}
-          <div className="flex items-center justify-between text-[11px] border-y border-[#E5DEC9] py-2">
-            <span className="text-[#5C5852]">Top Category</span>
-            <span className="font-semibold text-[#1E1E1E] truncate ml-2">
-              {stats.topCategory ? `${stats.topCategory} (${formatINR(stats.topCategoryAmount)})` : 'Balanced'}
-            </span>
+          {/* Dot-Matrix Impulse Meter + Top Leak */}
+          <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] px-3.5 py-2.5 space-y-2">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-mono text-[var(--hw-ink-muted)]">IMPULSE METER</span>
+              <span className="font-semibold text-[var(--hw-ink)] truncate ml-2">
+                {stats.topCategory ? `${stats.topCategory}` : 'Balanced'}
+              </span>
+            </div>
+            <SegmentedDotBar
+              percent={stats.impulseRatioPercent}
+              segments={20}
+              tone={stats.impulseRatioPercent >= 35 ? 'danger' : 'amber'}
+              size="sm"
+              label={`Impulse meter ${stats.impulseRatioPercent}%`}
+            />
           </div>
 
-          {/* Gemini Roast */}
-          <div>
-            <p className="text-[10px] font-bold text-[#D96B43] mb-1">The Reality Check</p>
-            <p className="text-[12.5px] leading-[1.42] text-[#1E1E1E] font-medium">
+          {/* Reality Check Module */}
+          <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] px-3.5 py-2.5">
+            <p className="font-mono text-[10px] font-bold text-[var(--hw-amber-text)] mb-1">
+              THE REALITY CHECK
+            </p>
+            <p className="text-[12px] leading-[1.42] text-[var(--hw-ink)] font-medium">
               &ldquo;{roastSummary}&rdquo;
             </p>
           </div>
 
           {/* Concrete Money Tweak */}
-          <div className="rounded-xl bg-[#E9F1EC] border border-[#C6DACD] px-3 py-2.5">
-            <p className="text-[10px] font-bold text-[#366144]">Smart Money Tweak</p>
-            <p className="text-[11.5px] leading-[1.4] text-[#1E1E1E] mt-0.5">{actionableTip}</p>
+          <div className="rounded-xl bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] px-3.5 py-2.5">
+            <p className="font-mono text-[10px] font-bold text-[var(--hw-sage)]">
+              SMART MONEY TWEAK
+            </p>
+            <p className="text-[11px] leading-[1.4] text-[var(--hw-ink)] mt-0.5">{actionableTip}</p>
           </div>
         </div>
 
-        {/* Footer Stamp */}
-        <div className="px-5 py-2.5 border-t border-[#E5DEC9] bg-[#F2EDE4]/70 flex items-center justify-between text-[11px] shrink-0">
-          <span className="font-semibold text-[#5C5852]">
-            BrokeNoMore · Lvl {levelInfo.level} {levelInfo.title}
+        {/* Footer Hardware Stamp */}
+        <div className="px-5 py-2.5 border-t border-[var(--hw-border)] bg-[var(--hw-surface)] flex items-center justify-between text-[10px] shrink-0">
+          <span className="font-mono font-semibold text-[var(--hw-ink-muted)]">
+            BrokeNoMore · {levelInfo.title}
           </span>
-          <span className="font-mono font-bold text-[#1E1E1E]">{stats.statusMode}</span>
+          <span className="font-mono font-bold text-[var(--hw-ink)]">{stats.statusMode}</span>
         </div>
 
         {/* Loading Overlay */}
         {isRefreshing && (
-          <div className="absolute inset-0 bg-[#FAF8F5]/85 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2.5 p-6 text-center">
-            <Loader2 className="w-7 h-7 text-[#D96B43] animate-spin" aria-hidden="true" />
-            <p className="font-display text-sm font-bold text-[#1E1E1E]">
+          <div className="absolute inset-0 bg-[var(--hw-surface)]/85 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2.5 p-6 text-center">
+            <Loader2 className="w-7 h-7 text-[var(--hw-amber-deep)] animate-spin" aria-hidden="true" />
+            <p className="font-display text-sm font-bold text-[var(--hw-ink)]">
               Roasting your UPI history...
             </p>
-            <p className="text-xs text-[#5C5852]">
+            <p className="text-xs text-[var(--hw-ink-muted)]">
               Crunching your top category &amp; impulse ratio.
             </p>
           </div>
         )}
       </article>
 
-      {/* Action Buttons */}
+      {/* Tactile Glass Action Buttons */}
       <div className="space-y-2.5 max-w-[348px] mx-auto">
         <button
           type="button"
           onClick={onRefreshAnalysis}
           disabled={isRefreshing}
-          className="w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] disabled:opacity-70 text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="w-full h-12 rounded-xl glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span>{isRefreshing ? 'Refreshing AI Analysis...' : 'Refresh AI Analysis'}</span>
@@ -214,16 +236,16 @@ export function RoastCardTab({
           <button
             type="button"
             onClick={handleCopySummary}
-            className="h-11 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-[#1E1E1E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="h-11 rounded-xl glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             {copied ? (
               <>
-                <Check className="w-4 h-4 text-[#4A7C59]" aria-hidden="true" />
+                <Check className="w-4 h-4 text-[var(--hw-sage)]" aria-hidden="true" />
                 <span>Copied!</span>
               </>
             ) : (
               <>
-                <Copy className="w-4 h-4 text-[#5C5852]" aria-hidden="true" />
+                <Copy className="w-4 h-4 text-[var(--hw-ink-muted)]" aria-hidden="true" />
                 <span>Copy Summary</span>
               </>
             )}
@@ -232,7 +254,7 @@ export function RoastCardTab({
           <button
             type="button"
             onClick={handleDownloadCard}
-            className="h-11 rounded-xl bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="h-11 rounded-xl glass-btn-dark text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             <span>Download Card</span>
@@ -242,8 +264,8 @@ export function RoastCardTab({
 
       {/* Custom Quests Suggested by this Analysis */}
       {analysis && analysis.customQuests.length > 0 && (
-        <section aria-labelledby="roast-quests-heading" className="pt-2 space-y-2.5">
-          <h2 id="roast-quests-heading" className="font-display text-sm font-bold text-[#1E1E1E]">
+        <section aria-labelledby="roast-quests-heading" className="pt-1 space-y-2.5">
+          <h2 id="roast-quests-heading" className="font-display text-sm font-bold text-[var(--hw-ink)]">
             Quests From Your Roast
           </h2>
           {analysis.customQuests.map((q, idx) => {
@@ -251,11 +273,11 @@ export function RoastCardTab({
             return (
               <div
                 key={`${q.title}-${idx}`}
-                className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-3.5 flex items-center justify-between gap-3"
+                className="hw-module p-4 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#1E1E1E] leading-snug">{q.title}</p>
-                  <p className="text-[11px] text-[#5C5852] mt-0.5">
+                  <p className="text-xs font-bold text-[var(--hw-ink)] leading-snug">{q.title}</p>
+                  <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">
                     {q.targetCategory} · +{q.xpReward} XP
                   </p>
                 </div>
@@ -263,10 +285,10 @@ export function RoastCardTab({
                   type="button"
                   disabled={alreadyAdded}
                   onClick={() => onAcceptSuggestedQuest(q)}
-                  className={`px-3 h-10 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors ${
+                  className={`px-3 h-10 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 ${
                     alreadyAdded
-                      ? 'bg-[#E9F1EC] text-[#366144] cursor-default'
-                      : 'bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] cursor-pointer'
+                      ? 'bg-[var(--hw-sage-soft)] text-[var(--hw-sage)] border border-[var(--hw-sage-border)] cursor-default'
+                      : 'glass-btn-dark cursor-pointer'
                   }`}
                 >
                   {alreadyAdded ? (

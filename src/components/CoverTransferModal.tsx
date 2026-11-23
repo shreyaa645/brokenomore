@@ -64,19 +64,19 @@ export function CoverTransferModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="cover-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1E1E1E]/45 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[#FAF8F5] rounded-t-3xl sm:rounded-3xl border border-[#E5DEC9] shadow-xl">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-[#E5DEC9]">
+      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl transition-colors duration-300">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)]">
           <div>
-            <h2 id="cover-modal-title" className="font-display text-base font-bold text-[#1E1E1E]">
+            <h2 id="cover-modal-title" className="font-display text-base font-bold text-[var(--hw-ink)]">
               Cover {destBalance.card.name}
             </h2>
-            <p className="text-xs text-[#5C5852] mt-0.5">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5">
               Current balance:{' '}
               <span
                 className={`font-mono font-semibold tabular-nums ${
-                  destBalance.remaining < 0 ? 'text-[#B84B24]' : 'text-[#1E1E1E]'
+                  destBalance.remaining < 0 ? 'text-[var(--hw-danger)]' : 'text-[var(--hw-ink)]'
                 }`}
               >
                 {formatINR(destBalance.remaining)}
@@ -87,7 +87,7 @@ export function CoverTransferModal({
             type="button"
             onClick={onClose}
             aria-label="Close card transfer modal"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5C5852] hover:bg-[#F2EDE4]"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -97,7 +97,7 @@ export function CoverTransferModal({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+              className="flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{error}</span>
@@ -105,7 +105,7 @@ export function CoverTransferModal({
           )}
 
           {eligibleSources.length === 0 ? (
-            <p className="text-xs text-[#5C5852] leading-relaxed">
+            <p className="text-xs text-[var(--hw-ink-muted)] leading-relaxed">
               None of your other Salary Cards have positive remaining funds to transfer right now.
             </p>
           ) : (
@@ -113,7 +113,7 @@ export function CoverTransferModal({
               <div>
                 <label
                   htmlFor="cover-source-card"
-                  className="block text-xs font-semibold text-[#1E1E1E] mb-1.5"
+                  className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5"
                 >
                   Move funds from
                 </label>
@@ -121,7 +121,7 @@ export function CoverTransferModal({
                   id="cover-source-card"
                   value={activeSource?.card.id ?? ''}
                   onChange={(e) => setFromCardId(e.target.value)}
-                  className="w-full h-11 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-sm font-medium text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                  className="w-full h-11 px-3 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-sm font-medium text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                 >
                   {eligibleSources.map((b) => (
                     <option key={b.card.id} value={b.card.id}>
@@ -134,7 +134,7 @@ export function CoverTransferModal({
               <div>
                 <label
                   htmlFor="cover-amount"
-                  className="block text-xs font-semibold text-[#1E1E1E] mb-1.5"
+                  className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5"
                 >
                   Transfer Amount (₹)
                 </label>
@@ -149,7 +149,7 @@ export function CoverTransferModal({
                     setAmount(e.target.value);
                     if (error) setError(null);
                   }}
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-sm tabular-nums text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                  className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-sm tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                 />
                 <div className="flex items-center gap-2 mt-2">
                   {[250, 500, 1000].map((preset) => (
@@ -157,7 +157,7 @@ export function CoverTransferModal({
                       key={preset}
                       type="button"
                       onClick={() => setAmount(String(preset))}
-                      className="px-2.5 h-8 rounded-lg bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] font-mono text-xs font-semibold text-[#1E1E1E] cursor-pointer"
+                      className="px-3 h-8 rounded-lg glass-btn font-mono text-xs font-semibold cursor-pointer"
                     >
                       {formatINR(preset)}
                     </button>
@@ -167,7 +167,7 @@ export function CoverTransferModal({
 
               <button
                 type="submit"
-                className="w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full h-12 rounded-xl glass-btn-amber text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ArrowRightLeft className="w-4 h-4" aria-hidden="true" />
                 <span>Transfer to {destBalance.card.name}</span>

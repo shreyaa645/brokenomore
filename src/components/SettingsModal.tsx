@@ -70,20 +70,20 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1E1E1E]/45 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
     >
-      <div className="w-full max-w-md bg-[#FAF8F5] rounded-t-3xl sm:rounded-3xl border border-[#E5DEC9] shadow-xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-[#E5DEC9]">
+      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[90vh] overflow-y-auto transition-colors duration-300">
+        <div className="flex items-center justify-between px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)]">
           <div>
-            <h2 id="settings-title" className="font-display text-lg font-bold text-[#1E1E1E]">
+            <h2 id="settings-title" className="font-display text-lg font-bold text-[var(--hw-ink)]">
               BrokeNoMore Settings
             </h2>
-            <p className="text-xs text-[#5C5852] mt-0.5">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5">
               Savings Vault:{' '}
-              <strong className="font-mono text-[#4A7C59] tabular-nums">
+              <strong className="font-mono text-[var(--hw-sage)] tabular-nums">
                 {formatINR(profile.savingsVault || 0)}
               </strong>
             </p>
@@ -92,7 +92,7 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5C5852] hover:bg-[#F2EDE4] hover:text-[#1E1E1E] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] hover:text-[var(--hw-ink)] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -102,14 +102,14 @@ export function SettingsModal({
           {error && (
             <p
               role="alert"
-              className="text-xs font-medium text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+              className="text-xs font-medium text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
             >
               {error}
             </p>
           )}
 
           <div>
-            <label htmlFor="settings-name" className="block text-xs font-semibold text-[#1E1E1E] mb-1.5">
+            <label htmlFor="settings-name" className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5">
               Your First Name
             </label>
             <input
@@ -117,7 +117,7 @@ export function SettingsModal({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-sm text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-sm text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
             />
           </div>
 
@@ -125,7 +125,7 @@ export function SettingsModal({
             <div>
               <label
                 htmlFor="settings-allowance"
-                className="block text-xs font-semibold text-[#1E1E1E] mb-1.5"
+                className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5"
               >
                 Monthly Salary (₹)
               </label>
@@ -137,14 +137,14 @@ export function SettingsModal({
                 step={500}
                 value={monthlyAllowance}
                 onChange={(e) => setMonthlyAllowance(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-sm tabular-nums text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-sm tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="settings-savings"
-                className="block text-xs font-semibold text-[#1E1E1E] mb-1.5"
+                className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5"
               >
                 Savings Target (₹)
               </label>
@@ -156,21 +156,21 @@ export function SettingsModal({
                 step={500}
                 value={savingsGoal}
                 onChange={(e) => setSavingsGoal(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-sm tabular-nums text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-sm tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
               />
             </div>
           </div>
 
           <button
             type="submit"
-            className="w-full h-11 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] text-[#FAF8F5] text-sm font-semibold transition-colors cursor-pointer"
+            className="w-full h-11 rounded-xl glass-btn-amber text-sm font-semibold cursor-pointer"
           >
             Save Salary Settings
           </button>
         </form>
 
-        <div className="px-5 pb-6 pt-3 border-t border-[#E5DEC9] space-y-2.5">
-          <p className="text-xs font-semibold text-[#5C5852]">Salary Cards, Rollover &amp; App</p>
+        <div className="px-5 pb-6 pt-4 border-t border-[var(--hw-border)] space-y-2.5">
+          <p className="text-xs font-semibold text-[var(--hw-ink-muted)]">Salary Cards, Rollover &amp; App</p>
 
           <button
             type="button"
@@ -178,9 +178,9 @@ export function SettingsModal({
               onClose();
               onOpenCardSetup();
             }}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-[#1E1E1E] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl glass-btn text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
-            <CreditCard className="w-4 h-4 text-[#D96B43]" aria-hidden="true" />
+            <CreditCard className="w-4 h-4 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]" aria-hidden="true" />
             <span>Re-run Salary Card Setup Wizard</span>
           </button>
 
@@ -190,7 +190,7 @@ export function SettingsModal({
               onSimulatePaydayRollover();
               onClose();
             }}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#E9F1EC] hover:bg-[#DCE9E1] border border-[#C6DACD] text-[#366144] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl glass-btn-sage text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <PiggyBank className="w-4 h-4" aria-hidden="true" />
             <span>
@@ -206,9 +206,9 @@ export function SettingsModal({
               onResetSampleData();
               onClose();
             }}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-[#1E1E1E] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl glass-btn text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4 text-[#D96B43]" aria-hidden="true" />
+            <RotateCcw className="w-4 h-4 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]" aria-hidden="true" />
             <span>Reset / Load Rich Multi-Month Demo Data</span>
           </button>
 
@@ -218,7 +218,7 @@ export function SettingsModal({
               onClearTransactions();
               onClose();
             }}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-transparent hover:bg-[#FDF1EC] border border-[#E5DEC9] text-[#5C5852] hover:text-[#A83A1C] text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-transparent hover:bg-[var(--hw-danger-soft)] border border-[var(--hw-border)] text-[var(--hw-ink-muted)] hover:text-[var(--hw-danger)] text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Trash2 className="w-4 h-4" aria-hidden="true" />
             <span>Clear All Transactions</span>

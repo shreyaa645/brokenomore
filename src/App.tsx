@@ -37,9 +37,11 @@ import { ScanPayModal } from './components/ScanPayModal';
 import { CoverTransferModal } from './components/CoverTransferModal';
 import { StatementImportModal } from './components/StatementImportModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { useTheme } from './hooks/useTheme';
 import { ToastBanner, type ToastMessage } from './components/ToastBanner';
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [state, setState] = useState<AppState>(() => loadAppState());
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -447,19 +449,21 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#EFEAE0] flex justify-center">
-      <div className="w-full max-w-md min-h-screen bg-[#FAF8F5] sm:border-x sm:border-[#E5DEC9] sm:shadow-[0_0_40px_rgba(30,30,30,0.05)] flex flex-col relative overflow-x-clip">
+    <div className="min-h-screen hw-dot-grid flex justify-center transition-colors duration-300">
+      <div className="w-full max-w-md min-h-screen hw-dot-grid sm:border-x sm:border-[var(--hw-border)] sm:shadow-[0_0_50px_rgba(0,0,0,0.08)] dark:sm:shadow-[0_0_60px_rgba(0,0,0,0.45)] flex flex-col relative overflow-x-clip transition-colors duration-300">
         <OfflineIndicator />
 
         <HeaderBar
           profile={state.profile}
           levelInfo={levelInfo}
           activeTab={activeTab}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           onOpenRoast={() => setActiveTab('roast')}
           onOpenSettings={() => setIsSettingsOpen(true)}
         />
 
-        <main className="flex-1 pb-24">
+        <main className="flex-1 pb-28">
           {activeTab === 'dashboard' && (
             <DashboardTab
               profile={state.profile}
@@ -525,6 +529,7 @@ export default function App() {
               levelInfo={levelInfo}
               analysis={state.aiAnalysis}
               existingQuests={state.quests}
+              theme={theme}
               isRefreshing={isAnalyzingAi}
               aiError={aiCoachError}
               onRefreshAnalysis={handleRefreshAiAnalysis}

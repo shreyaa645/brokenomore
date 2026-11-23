@@ -8,6 +8,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { CustomQuestSuggestion, Quest } from '../types';
+import { SegmentedDotBar } from './HardwarePrimitives';
 
 interface QuestsTabProps {
   quests: Quest[];
@@ -39,25 +40,25 @@ export function QuestsTab({
   );
 
   return (
-    <div className="px-5 py-5 space-y-6">
-      {/* Header & Gemini Quest Generator CTA */}
-      <section className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-5">
+    <div className="px-5 py-5 space-y-5">
+      {/* Header & Quest Generator CTA */}
+      <section className="hw-module p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-lg font-extrabold text-[#1E1E1E]">
+            <h1 className="font-display text-lg font-bold text-[var(--hw-ink)]">
               Savings Quests
             </h1>
-            <p className="text-xs text-[#5C5852] mt-0.5 leading-relaxed">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5 leading-relaxed">
               {activeQuests.length} active · {completedQuests.length} completed. Finish streaks to level up.
             </p>
           </div>
-          <Trophy className="w-5 h-5 text-[#D96B43] shrink-0 mt-0.5" aria-hidden="true" />
+          <Trophy className="w-5 h-5 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] shrink-0 mt-0.5" aria-hidden="true" />
         </div>
 
         {aiError && (
           <div
             role="alert"
-            className="mt-3.5 flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+            className="mt-3.5 flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span className="leading-relaxed">{aiError}</span>
@@ -68,7 +69,7 @@ export function QuestsTab({
           type="button"
           onClick={onGenerateAiQuests}
           disabled={isGeneratingAi}
-          className="mt-4 w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] disabled:opacity-70 text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="mt-4 w-full h-12 rounded-xl glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
         >
           {isGeneratingAi ? (
             <>
@@ -90,51 +91,51 @@ export function QuestsTab({
           {[0, 1].map((idx) => (
             <div
               key={idx}
-              className="rounded-2xl bg-[#F2EDE4]/70 border border-[#E5DEC9] p-4 animate-pulse space-y-2.5"
+              className="hw-module p-5 animate-pulse space-y-2.5"
             >
-              <div className="h-4 w-2/3 rounded bg-[#E5DEC9]" />
-              <div className="h-3 w-full rounded bg-[#E5DEC9]/75" />
-              <div className="h-9 w-32 rounded-xl bg-[#E5DEC9]" />
+              <div className="h-4 w-2/3 rounded bg-[var(--hw-surface-alt)]" />
+              <div className="h-3 w-full rounded bg-[var(--hw-surface-alt)]/75" />
+              <div className="h-9 w-32 rounded-xl bg-[var(--hw-surface-alt)]" />
             </div>
           ))}
         </div>
       )}
 
-      {/* Gemini Suggested Custom Quests */}
+      {/* AI Suggested Custom Quests */}
       {!isGeneratingAi && unacceptedSuggestions.length > 0 && (
         <section aria-labelledby="ai-suggested-quests-heading" className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between px-0.5">
             <h2
               id="ai-suggested-quests-heading"
-              className="font-display text-sm font-bold text-[#1E1E1E]"
+              className="font-display text-sm font-bold text-[var(--hw-ink)]"
             >
               Tailored For Your Top Leaks
             </h2>
-            <span className="text-xs text-[#5C5852]">AI Suggested</span>
+            <span className="font-mono text-[11px] text-[var(--hw-ink-muted)]">AI Suggested</span>
           </div>
 
           {unacceptedSuggestions.map((suggestion, idx) => (
             <div
               key={`${suggestion.title}-${idx}`}
-              className="rounded-2xl bg-[#FAF8F5] border border-[#D96B43]/40 p-4 space-y-2.5"
+              className="hw-module border-[var(--hw-amber-border)] p-5 space-y-3"
             >
               <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#1E1E1E] leading-snug">
+                <h3 className="font-display text-sm font-bold text-[var(--hw-ink)] leading-snug">
                   {suggestion.title}
                 </h3>
-                <span className="font-mono text-xs font-bold text-[#4A7C59] whitespace-nowrap shrink-0">
+                <span className="font-mono text-xs font-bold text-[var(--hw-sage)] whitespace-nowrap shrink-0">
                   +{suggestion.xpReward} XP
                 </span>
               </div>
-              <p className="text-xs text-[#5C5852] leading-relaxed">{suggestion.description}</p>
+              <p className="text-xs text-[var(--hw-ink-muted)] leading-relaxed">{suggestion.description}</p>
               <div className="flex items-center justify-between pt-1">
-                <span className="text-xs text-[#8A847A]">
+                <span className="text-xs text-[var(--hw-ink-subtle)]">
                   {suggestion.targetCategory} · {suggestion.target} check-ins
                 </span>
                 <button
                   type="button"
                   onClick={() => onAcceptSuggestedQuest(suggestion)}
-                  className="px-3.5 h-10 rounded-xl bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-3.5 h-10 rounded-xl glass-btn-dark text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   Accept Quest
                 </button>
@@ -146,14 +147,14 @@ export function QuestsTab({
 
       {/* Active Quests */}
       <section aria-labelledby="active-quests-heading" className="space-y-3">
-        <h2 id="active-quests-heading" className="font-display text-base font-bold text-[#1E1E1E]">
+        <h2 id="active-quests-heading" className="font-display text-base font-bold text-[var(--hw-ink)] px-0.5">
           Active Quests
         </h2>
 
         {activeQuests.length === 0 ? (
-          <div className="rounded-2xl bg-[#F2EDE4]/60 border border-[#E5DEC9] p-6 text-center">
-            <p className="font-display text-sm font-bold text-[#1E1E1E]">All quests cleared</p>
-            <p className="text-xs text-[#5C5852] mt-1">
+          <div className="hw-module p-6 text-center">
+            <p className="font-display text-sm font-bold text-[var(--hw-ink)]">All quests cleared</p>
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-1">
               Tap &ldquo;Generate Personalized AI Quests&rdquo; above to spin up fresh challenges.
             </p>
           </div>
@@ -167,47 +168,46 @@ export function QuestsTab({
                 <article
                   key={quest.id}
                   data-testid="active-quest-card"
-                  className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 space-y-3"
+                  className="hw-module p-5 space-y-3.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-display text-sm font-bold text-[#1E1E1E] leading-snug">
+                      <h3 className="font-display text-sm font-bold text-[var(--hw-ink)] leading-snug">
                         {quest.title}
                       </h3>
-                      <p className="text-xs text-[#5C5852] mt-1 leading-relaxed">
+                      <p className="text-xs text-[var(--hw-ink-muted)] mt-1 leading-relaxed">
                         {quest.description}
                       </p>
                     </div>
-                    <span className="font-mono text-xs font-bold text-[#4A7C59] whitespace-nowrap shrink-0">
+                    <span className="font-mono text-xs font-bold text-[var(--hw-sage)] whitespace-nowrap shrink-0">
                       +{quest.xpReward} XP
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs text-[#5C5852]">
+                  <div className="flex items-center justify-between text-xs text-[var(--hw-ink-muted)]">
                     <span>
                       {quest.targetCategory}
                       {quest.isAiGenerated && ' · AI Tailored'}
                     </span>
-                    <span className="font-mono font-semibold text-[#1E1E1E] tabular-nums">
+                    <span className="font-mono font-semibold text-[var(--hw-ink)] tabular-nums">
                       {quest.progress} / {quest.target}
                     </span>
                   </div>
 
-                  <div className="h-2 w-full rounded-full bg-[#E5DEC9] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isReadyToClaim ? 'bg-[#4A7C59]' : 'bg-[#D96B43]'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
+                  <SegmentedDotBar
+                    percent={pct}
+                    segments={18}
+                    tone={isReadyToClaim ? 'sage' : 'amber'}
+                    size="sm"
+                    label={`${quest.title} progress ${pct}%`}
+                  />
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     {isReadyToClaim ? (
                       <button
                         type="button"
                         onClick={() => onClaimQuest(quest.id)}
-                        className="w-full h-11 rounded-xl bg-[#4A7C59] hover:bg-[#3C6648] text-[#FAF8F5] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="w-full h-11 rounded-xl glass-btn-sage text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                         <span>Claim +{quest.xpReward} XP</span>
@@ -219,7 +219,7 @@ export function QuestsTab({
                           onClick={() => onUpdateQuestProgress(quest.id, -1)}
                           disabled={quest.progress <= 0}
                           aria-label={`Decrease progress for ${quest.title}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-[#5C5852] hover:text-[#1E1E1E] disabled:opacity-40 transition-colors cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl glass-btn disabled:opacity-40 cursor-pointer"
                         >
                           <Minus className="w-4 h-4" aria-hidden="true" />
                         </button>
@@ -227,9 +227,9 @@ export function QuestsTab({
                           type="button"
                           onClick={() => onUpdateQuestProgress(quest.id, 1)}
                           aria-label={`Log check-in for ${quest.title}`}
-                          className="flex-1 h-11 rounded-xl bg-[#FAF8F5] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-[#1E1E1E] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="flex-1 h-11 rounded-xl glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Plus className="w-4 h-4 text-[#D96B43]" aria-hidden="true" />
+                          <Plus className="w-4 h-4 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]" aria-hidden="true" />
                           <span>Log Day / Check-in</span>
                         </button>
                       </>
@@ -244,26 +244,26 @@ export function QuestsTab({
 
       {/* Completed Quests */}
       {completedQuests.length > 0 && (
-        <section aria-labelledby="completed-quests-heading" className="space-y-2.5">
+        <section aria-labelledby="completed-quests-heading" className="hw-module p-5 space-y-2.5">
           <h2
             id="completed-quests-heading"
-            className="font-display text-sm font-bold text-[#5C5852]"
+            className="font-display text-sm font-bold text-[var(--hw-ink-muted)]"
           >
             Completed ({completedQuests.length})
           </h2>
-          <ul className="divide-y divide-[#E5DEC9]/80 border-t border-b border-[#E5DEC9]">
+          <ul className="divide-y divide-[var(--hw-border)]">
             {completedQuests.map((quest) => (
-              <li key={quest.id} className="py-3 flex items-center justify-between gap-3">
+              <li key={quest.id} className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <CheckCircle2 className="w-4 h-4 text-[#4A7C59] shrink-0" aria-hidden="true" />
+                  <CheckCircle2 className="w-4 h-4 text-[var(--hw-sage)] shrink-0" aria-hidden="true" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#5C5852] line-through truncate">
+                    <p className="text-xs font-semibold text-[var(--hw-ink-muted)] line-through truncate">
                       {quest.title}
                     </p>
-                    <p className="text-[11px] text-[#8A847A]">{quest.targetCategory}</p>
+                    <p className="text-[11px] text-[var(--hw-ink-subtle)]">{quest.targetCategory}</p>
                   </div>
                 </div>
-                <span className="font-mono text-xs font-semibold text-[#4A7C59] whitespace-nowrap shrink-0">
+                <span className="font-mono text-xs font-semibold text-[var(--hw-sage)] whitespace-nowrap shrink-0">
                   +{quest.xpReward} XP
                 </span>
               </li>

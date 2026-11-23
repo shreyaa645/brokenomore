@@ -159,15 +159,15 @@ export function StatementImportModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="statement-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1E1E1E]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[#FAF8F5] rounded-t-3xl sm:rounded-3xl border border-[#E5DEC9] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-5 pt-5 pb-3.5 border-b border-[#E5DEC9] flex items-start justify-between gap-3 shrink-0">
+      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden transition-colors duration-300">
+        <div className="px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
           <div>
-            <p className="text-[11px] font-bold text-[#4A7C59]">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--hw-sage)]">
               AI Statement Analyzer · +100 XP
             </p>
-            <h2 id="statement-modal-title" className="font-display text-lg font-extrabold text-[#1E1E1E]">
+            <h2 id="statement-modal-title" className="font-display text-lg font-bold text-[var(--hw-ink)] mt-0.5">
               Import Bank Statement
             </h2>
           </div>
@@ -175,7 +175,7 @@ export function StatementImportModal({
             type="button"
             onClick={onClose}
             aria-label="Close statement importer"
-            className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-xl text-[#5C5852] hover:bg-[#F2EDE4]"
+            className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -185,7 +185,7 @@ export function StatementImportModal({
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+              className="flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{error}</span>
@@ -194,11 +194,11 @@ export function StatementImportModal({
 
           {isParsing ? (
             <div className="py-10 text-center space-y-3">
-              <Loader2 className="w-7 h-7 text-[#D96B43] animate-spin mx-auto" aria-hidden="true" />
-              <p className="font-display text-sm font-bold text-[#1E1E1E]">
+              <Loader2 className="w-7 h-7 text-[var(--hw-amber-deep)] animate-spin mx-auto" aria-hidden="true" />
+              <p className="font-display text-sm font-bold text-[var(--hw-ink)]">
                 Cleaning UPI narrations &amp; hunting subscription leaks...
               </p>
-              <p className="text-xs text-[#5C5852]">
+              <p className="text-xs text-[var(--hw-ink-muted)]">
                 Auto-allocating debits to your Salary Cards &amp; flagging recurring drains.
               </p>
             </div>
@@ -215,31 +215,31 @@ export function StatementImportModal({
                 }}
               />
 
-              <div className="rounded-2xl border border-dashed border-[#C9BEA8] bg-[#F2EDE4]/70 p-6 text-center space-y-3">
-                <Upload className="w-6 h-6 text-[#D96B43] mx-auto" aria-hidden="true" />
+              <div className="rounded-2xl border border-dashed border-[var(--hw-border-strong)] bg-[var(--hw-surface-subtle)] p-6 text-center space-y-3">
+                <Upload className="w-6 h-6 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] mx-auto" aria-hidden="true" />
                 <div>
-                  <p className="text-sm font-bold text-[#1E1E1E]">
+                  <p className="text-sm font-bold text-[var(--hw-ink)]">
                     Upload HDFC / ICICI / SBI / Axis Statement
                   </p>
-                  <p className="text-xs text-[#5C5852] mt-1">
+                  <p className="text-xs text-[var(--hw-ink-muted)] mt-1">
                     Supports <span className="font-mono">.csv</span>, <span className="font-mono">.txt</span>, and <span className="font-mono">.pdf</span>
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-5 h-11 rounded-xl bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 h-11 rounded-xl glass-btn-dark text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
                   <span>Choose Statement File</span>
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 space-y-2.5">
-                <p className="text-xs font-bold text-[#1E1E1E]">
+              <div className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-4 space-y-2.5">
+                <p className="text-xs font-bold text-[var(--hw-ink)]">
                   Want to test instantly without a file?
                 </p>
-                <p className="text-xs text-[#5C5852] leading-relaxed">
+                <p className="text-xs text-[var(--hw-ink-muted)] leading-relaxed">
                   Loads a realistic 10-row Indian bank CSV with messy UPI strings (Blinkit, Zomato, Uber, Nykaa) and hidden auto-debit subscriptions (Spotify, Netflix, iCloud+).
                 </p>
                 <button
@@ -250,7 +250,7 @@ export function StatementImportModal({
                       label: 'Sample_HDFC_Nov2026.csv',
                     })
                   }
-                  className="w-full h-11 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] text-[#FAF8F5] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full h-11 rounded-xl glass-btn-amber text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                   <span>Load Sample Indian Bank Statement</span>
@@ -260,42 +260,41 @@ export function StatementImportModal({
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#1E1E1E] truncate">{sourceLabel}</span>
+                <span className="font-mono font-semibold text-[var(--hw-ink)] truncate">{sourceLabel}</span>
                 <button
                   type="button"
                   onClick={() => {
                     setDrafts([]);
                     setSubscriptions([]);
                   }}
-                  className="text-[#D96B43] font-semibold hover:underline shrink-0 ml-2 cursor-pointer"
+                  className="text-[var(--hw-amber-text)] font-semibold hover:underline shrink-0 ml-2 cursor-pointer"
                 >
                   Upload another
                 </button>
               </div>
 
-              {/* Silent Subscription Leaks Alert Banner */}
               {subscriptions.length > 0 && (
-                <div className="rounded-2xl bg-[#FBEAE3] border border-[#EAC1B2] p-4 space-y-2">
+                <div className="rounded-2xl bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#A83E1B]">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--hw-danger)]">
                       <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Silent Subscription Leaks ({subscriptions.length})</span>
                     </div>
-                    <span className="font-mono text-xs font-bold text-[#A83E1B] tabular-nums">
+                    <span className="font-mono text-xs font-bold text-[var(--hw-danger)] tabular-nums">
                       {formatINR(totalMonthlySubs)}/mo
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#5C5852]">
+                  <p className="text-[11px] text-[var(--hw-ink-muted)]">
                     Estimated yearly auto-debit drain:{' '}
-                    <strong className="font-mono text-[#1E1E1E] tabular-nums">
+                    <strong className="font-mono text-[var(--hw-ink)] tabular-nums">
                       {formatINR(totalYearlySubs)}/yr
                     </strong>
                   </p>
-                  <ul className="space-y-1 pt-1 border-t border-[#EAC1B2]/70">
+                  <ul className="space-y-1 pt-1.5 border-t border-[var(--hw-danger-border)]">
                     {subscriptions.map((sub, i) => (
                       <li
                         key={`${sub.merchant}-${i}`}
-                        className="flex items-center justify-between text-xs text-[#1E1E1E]"
+                        className="flex items-center justify-between text-xs text-[var(--hw-ink)]"
                       >
                         <span className="truncate font-medium">{sub.merchant}</span>
                         <span className="font-mono text-[11px] font-semibold tabular-nums shrink-0 ml-2">
@@ -307,13 +306,12 @@ export function StatementImportModal({
                 </div>
               )}
 
-              {/* Detected Debits Mapped to Salary Cards */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-[#5C5852]">
+                <div className="flex items-center justify-between text-xs text-[var(--hw-ink-muted)]">
                   <span>
                     {selectedDrafts.length} of {drafts.length} selected
                   </span>
-                  <span className="font-mono font-bold text-[#1E1E1E] tabular-nums">
+                  <span className="font-mono font-bold text-[var(--hw-ink)] tabular-nums">
                     Total: {formatINR(totalSelectedAmount)}
                   </span>
                 </div>
@@ -323,8 +321,8 @@ export function StatementImportModal({
                     key={item.id}
                     className={`rounded-xl border p-3 space-y-2 transition-opacity ${
                       item.selected
-                        ? 'bg-[#F2EDE4] border-[#E5DEC9]'
-                        : 'bg-[#FAF8F5] border-[#E5DEC9]/60 opacity-55'
+                        ? 'bg-[var(--hw-surface-subtle)] border-[var(--hw-border)]'
+                        : 'bg-[var(--hw-surface)] border-[var(--hw-border)] opacity-50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -338,25 +336,25 @@ export function StatementImportModal({
                               prev.map((d) => (d.id === item.id ? { ...d, selected: checked } : d))
                             );
                           }}
-                          className="w-4 h-4 mt-0.5 accent-[#D96B43] shrink-0"
+                          className="w-4 h-4 mt-0.5 accent-[#F5B800] shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#1E1E1E] truncate">
+                          <p className="text-xs font-bold text-[var(--hw-ink)] truncate">
                             {item.merchant}
                           </p>
-                          <p className="text-[11px] text-[#5C5852] truncate">
+                          <p className="text-[11px] text-[var(--hw-ink-muted)] truncate">
                             {item.date} · {item.category}
                             {item.isImpulse ? ' · Impulse' : ''}
                           </p>
                         </div>
                       </label>
-                      <span className="font-mono text-xs font-bold text-[#1E1E1E] tabular-nums shrink-0">
+                      <span className="font-mono text-xs font-bold text-[var(--hw-ink)] tabular-nums shrink-0">
                         {formatINR(item.amount)}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pl-6">
-                      <span className="text-[11px] text-[#5C5852] shrink-0">Card:</span>
+                      <span className="text-[11px] text-[var(--hw-ink-muted)] shrink-0">Card:</span>
                       <select
                         aria-label={`Target Salary Card for ${item.merchant}`}
                         value={item.cardId}
@@ -368,7 +366,7 @@ export function StatementImportModal({
                             )
                           );
                         }}
-                        className="flex-1 h-8 px-2 rounded-lg bg-[#FAF8F5] border border-[#E5DEC9] text-[11px] font-semibold text-[#1E1E1E]"
+                        className="flex-1 h-8 px-2 rounded-lg bg-[var(--hw-surface)] border border-[var(--hw-border)] text-[11px] font-semibold text-[var(--hw-ink)]"
                       >
                         {cards.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -385,11 +383,11 @@ export function StatementImportModal({
         </div>
 
         {drafts.length > 0 && !isParsing && (
-          <div className="px-5 py-4 border-t border-[#E5DEC9] bg-[#FAF8F5] shrink-0">
+          <div className="px-5 py-4 border-t border-[var(--hw-border)] bg-[var(--hw-surface)] shrink-0">
             <button
               type="button"
               onClick={handleConfirmAll}
-              className="w-full h-12 rounded-xl bg-[#4A7C59] hover:bg-[#3C6648] text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full h-12 rounded-xl glass-btn-sage text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Check className="w-4 h-4" aria-hidden="true" />
               <span>

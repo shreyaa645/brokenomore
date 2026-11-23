@@ -25,6 +25,7 @@ import {
 } from '../services/geminiService';
 import { formatINR, validateManualExpense } from '../utils/finance';
 import { findMatchingCardForCategory } from '../utils/upi';
+import { MechanicalNeedImpulseToggle } from './HardwarePrimitives';
 
 interface AiDropTabProps {
   cards: SalaryCard[];
@@ -53,13 +54,11 @@ export function AiDropTab({
   onOpenStatementImport,
   onAddParsedTransactions,
 }: AiDropTabProps) {
-  // Natural Language vs Order/Invoice Paste switcher
   const [textMode, setTextMode] = useState<'quick-drop' | 'order-paste'>('quick-drop');
   const [quickText, setQuickText] = useState('');
   const [isParsingText, setIsParsingText] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
 
-  // Multimodal Receipt / UPI Scanner state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -73,7 +72,6 @@ export function AiDropTab({
     isImpulse: boolean;
   } | null>(null);
 
-  // Manual fallback state
   const [manualTitle, setManualTitle] = useState('');
   const [manualAmount, setManualAmount] = useState('');
   const [manualCategory, setManualCategory] = useState<ExpenseCategory>('Food & Delivery');
@@ -128,7 +126,6 @@ export function AiDropTab({
     reader.readAsDataURL(file);
   };
 
-  // Auto-process shared receipt or order snippet from PWA Web Share Target
   useEffect(() => {
     if (sharedReceiptFile) {
       void processReceiptFile(sharedReceiptFile);
@@ -251,40 +248,38 @@ export function AiDropTab({
       <button
         type="button"
         onClick={onOpenStatementImport}
-        className="w-full text-left rounded-2xl bg-[#E9F1EC] hover:bg-[#DCE9E1] border border-[#C6DACD] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+        className="w-full text-left rounded-[20px] glass-btn p-4 flex items-center gap-3.5 cursor-pointer"
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#FAF8F5] border border-[#C6DACD] flex items-center justify-center text-[#4A7C59] shrink-0">
-            <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-display text-sm font-bold text-[#1E1E1E]">
-              Import Bank Statement (.csv / .pdf)
-            </p>
-            <p className="text-[11px] text-[#366144] mt-0.5">
-              Auto-map debits to Salary Cards &amp; catch subscription leaks · +100 XP
-            </p>
-          </div>
+        <div className="w-10 h-10 rounded-xl bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] flex items-center justify-center text-[var(--hw-sage)] shrink-0">
+          <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <p className="font-display text-sm font-bold text-[var(--hw-ink)]">
+            Import Bank Statement (.csv / .pdf)
+          </p>
+          <p className="text-[11px] text-[var(--hw-sage)] mt-0.5">
+            Auto-map debits to Salary Cards &amp; catch subscription leaks · +100 XP
+          </p>
         </div>
       </button>
 
       {/* 1. AI Quick Drop + Quick Order / Email Invoice Paste */}
-      <section
-        aria-labelledby="ai-quick-drop-heading"
-        className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-5"
-      >
+      <section aria-labelledby="ai-quick-drop-heading" className="hw-module p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h1 id="ai-quick-drop-heading" className="font-display text-lg font-extrabold text-[#1E1E1E]">
+            <h1
+              id="ai-quick-drop-heading"
+              className="font-display text-lg font-bold text-[var(--hw-ink)]"
+            >
               {textMode === 'order-paste' ? 'Order & Invoice Paste' : 'AI Quick Drop'}
             </h1>
-            <p className="text-xs text-[#5C5852] mt-0.5 leading-relaxed">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5 leading-relaxed">
               {textMode === 'order-paste'
                 ? 'Paste Blinkit, Swiggy, Zomato, or Amazon order text — auto-deducts from the right Salary Card.'
                 : 'Type casual English or Hinglish — AI extracts expenses & auto-routes to your cards.'}
             </p>
           </div>
-          <span className="font-mono text-xs font-bold text-[#4A7C59] whitespace-nowrap shrink-0 pt-0.5">
+          <span className="font-mono text-xs font-bold text-[var(--hw-sage)] whitespace-nowrap shrink-0 pt-0.5">
             +25 XP
           </span>
         </div>
@@ -293,7 +288,7 @@ export function AiDropTab({
         <div
           role="tablist"
           aria-label="Text capture mode"
-          className="mt-3.5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9]"
+          className="mt-4 grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]"
         >
           <button
             type="button"
@@ -303,10 +298,10 @@ export function AiDropTab({
               setTextMode('quick-drop');
               setTextError(null);
             }}
-            className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               textMode === 'quick-drop'
-                ? 'bg-[#1E1E1E] text-[#FAF8F5]'
-                : 'text-[#5C5852] hover:text-[#1E1E1E]'
+                ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -320,10 +315,10 @@ export function AiDropTab({
               setTextMode('order-paste');
               setTextError(null);
             }}
-            className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               textMode === 'order-paste'
-                ? 'bg-[#1E1E1E] text-[#FAF8F5]'
-                : 'text-[#5C5852] hover:text-[#1E1E1E]'
+                ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
             }`}
           >
             <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
@@ -352,14 +347,14 @@ export function AiDropTab({
                   : 'e.g. Spent 180 on iced latte at Starbucks, 90 on auto to college, and 450 impulse bought a lip tint'
               }
               disabled={isParsingText}
-              className="w-full p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-sm text-[#1E1E1E] placeholder:text-[#8A847A] leading-relaxed focus:outline-none focus:border-[#D96B43] resize-none disabled:opacity-60"
+              className="w-full p-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-sm text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] leading-relaxed focus:outline-none focus:border-[var(--hw-amber)] resize-none disabled:opacity-60"
             />
           </div>
 
           {textError && (
             <div
               role="alert"
-              className="flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+              className="flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span className="flex-1 leading-relaxed">{textError}</span>
@@ -369,7 +364,7 @@ export function AiDropTab({
           <button
             type="submit"
             disabled={isParsingText}
-            className="w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] disabled:opacity-70 text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full h-12 rounded-xl glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             {isParsingText ? (
               <>
@@ -390,8 +385,8 @@ export function AiDropTab({
         </form>
 
         {/* Clickable Sample Prompts */}
-        <div className="mt-4 pt-3.5 border-t border-[#E5DEC9]">
-          <p className="text-[11px] font-semibold text-[#5C5852] mb-2">
+        <div className="mt-4 pt-4 border-t border-[var(--hw-border)]">
+          <p className="text-[11px] font-semibold text-[var(--hw-ink-muted)] mb-2">
             {textMode === 'order-paste' ? 'Tap a sample app order to test' : 'Tap a sample prompt to test'}
           </p>
           <div className="space-y-1.5">
@@ -404,7 +399,7 @@ export function AiDropTab({
                     setQuickText(sample);
                     setTextError(null);
                   }}
-                  className="w-full text-left px-3 py-2.5 rounded-xl bg-[#FAF8F5] hover:bg-[#EFE8DB] border border-[#E5DEC9] text-xs text-[#1E1E1E] leading-snug transition-colors cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--hw-surface-subtle)] hover:bg-[var(--hw-surface-alt)] border border-[var(--hw-border)] text-xs text-[var(--hw-ink)] leading-snug transition-colors cursor-pointer"
                 >
                   “{sample}”
                 </button>
@@ -414,21 +409,21 @@ export function AiDropTab({
         </div>
       </section>
 
-      {/* 2. Multimodal UPI / Receipt Scanner (with PWA Share-Sheet Bridge info) */}
-      <section
-        aria-labelledby="receipt-scan-heading"
-        className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-5"
-      >
+      {/* 2. Multimodal UPI / Receipt Scanner */}
+      <section aria-labelledby="receipt-scan-heading" className="hw-module p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 id="receipt-scan-heading" className="font-display text-base font-bold text-[#1E1E1E]">
+            <h2
+              id="receipt-scan-heading"
+              className="font-display text-base font-bold text-[var(--hw-ink)]"
+            >
               UPI &amp; Receipt Vision Scan
             </h2>
-            <p className="text-xs text-[#5C5852] mt-0.5 leading-relaxed">
+            <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5 leading-relaxed">
               Upload a GPay/PhonePe/Blinkit screenshot — or tap <strong>Share → BrokeNoMore</strong> on mobile PWA.
             </p>
           </div>
-          <span className="font-mono text-xs font-bold text-[#4A7C59] whitespace-nowrap shrink-0 pt-0.5">
+          <span className="font-mono text-xs font-bold text-[var(--hw-sage)] whitespace-nowrap shrink-0 pt-0.5">
             +40 XP
           </span>
         </div>
@@ -453,21 +448,21 @@ export function AiDropTab({
             }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
-            className={`mt-4 rounded-xl border border-dashed p-5 text-center transition-colors ${
+            className={`mt-4 rounded-2xl border border-dashed p-5 text-center transition-colors ${
               isDragging
-                ? 'border-[#D96B43] bg-[#FDF1EC]'
-                : 'border-[#C9BEA8] bg-[#FAF8F5]'
+                ? 'border-[var(--hw-amber)] bg-[var(--hw-amber-soft)]'
+                : 'border-[var(--hw-border-strong)] bg-[var(--hw-surface-subtle)]'
             }`}
           >
-            <Upload className="w-5 h-5 text-[#D96B43] mx-auto" aria-hidden="true" />
-            <p className="text-xs font-semibold text-[#1E1E1E] mt-2">
+            <Upload className="w-5 h-5 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] mx-auto" aria-hidden="true" />
+            <p className="text-xs font-semibold text-[var(--hw-ink)] mt-2">
               Upload or drag a payment screenshot
             </p>
-            <p className="text-[11px] text-[#5C5852] mt-0.5">PNG, JPG or WebP up to 10 MB</p>
+            <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">PNG, JPG or WebP up to 10 MB</p>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="mt-3 inline-flex items-center justify-center gap-1.5 px-4 h-11 rounded-xl bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] text-xs font-semibold transition-colors cursor-pointer"
+              className="mt-3 inline-flex items-center justify-center gap-1.5 px-4 h-11 rounded-xl glass-btn-dark text-xs font-semibold cursor-pointer"
             >
               <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Choose Screenshot</span>
@@ -475,16 +470,16 @@ export function AiDropTab({
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            <div className="relative rounded-xl overflow-hidden border border-[#E5DEC9] bg-[#FAF8F5]">
+            <div className="relative rounded-2xl overflow-hidden border border-[var(--hw-border)] bg-[var(--hw-surface-subtle)]">
               <img
                 src={previewUrl}
                 alt="Uploaded receipt preview"
-                className="w-full max-h-48 object-contain bg-[#FAF8F5]"
+                className="w-full max-h-48 object-contain"
               />
               {isScanningReceipt && (
-                <div className="absolute inset-0 bg-[#FAF8F5]/85 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 p-4">
-                  <Loader2 className="w-6 h-6 text-[#D96B43] animate-spin" aria-hidden="true" />
-                  <p className="text-xs font-semibold text-[#1E1E1E]">
+                <div className="absolute inset-0 bg-[var(--hw-surface)]/85 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 p-4">
+                  <Loader2 className="w-6 h-6 text-[var(--hw-amber-deep)] animate-spin" aria-hidden="true" />
+                  <p className="text-xs font-semibold text-[var(--hw-ink)]">
                     Reading merchant &amp; ₹ total from screenshot...
                   </p>
                 </div>
@@ -494,7 +489,7 @@ export function AiDropTab({
                   type="button"
                   onClick={handleDiscardReceipt}
                   aria-label="Remove uploaded receipt"
-                  className="absolute top-2 right-2 min-h-[36px] min-w-[36px] rounded-lg bg-[#1E1E1E]/80 text-[#FAF8F5] flex items-center justify-center hover:bg-[#1E1E1E] transition-colors cursor-pointer"
+                  className="absolute top-2 right-2 min-h-[36px] min-w-[36px] rounded-lg bg-[#181818]/80 text-[#FAF9F6] flex items-center justify-center hover:bg-[#181818] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -504,19 +499,19 @@ export function AiDropTab({
             {receiptDraft && (
               <form
                 onSubmit={handleConfirmReceipt}
-                className="rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] p-4 space-y-3"
+                className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-[#4A7C59]">
+                  <p className="text-xs font-bold text-[var(--hw-sage)]">
                     Extracted — review &amp; confirm
                   </p>
-                  <span className="font-mono text-xs font-bold text-[#1E1E1E] tabular-nums">
+                  <span className="font-mono text-xs font-bold text-[var(--hw-ink)] tabular-nums">
                     {formatINR(Number(receiptDraft.amount) || 0)}
                   </span>
                 </div>
 
                 <div>
-                  <label htmlFor="receipt-title" className="block text-[11px] font-semibold text-[#5C5852] mb-1">
+                  <label htmlFor="receipt-title" className="block text-[11px] font-semibold text-[var(--hw-ink-muted)] mb-1">
                     Merchant / Payee
                   </label>
                   <input
@@ -524,13 +519,13 @@ export function AiDropTab({
                     type="text"
                     value={receiptDraft.title}
                     onChange={(e) => setReceiptDraft({ ...receiptDraft, title: e.target.value })}
-                    className="w-full h-10 px-3 rounded-lg bg-[#FAF8F5] border border-[#E5DEC9] text-sm text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                    className="w-full h-10 px-3 rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] text-sm text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label htmlFor="receipt-amount" className="block text-[11px] font-semibold text-[#5C5852] mb-1">
+                    <label htmlFor="receipt-amount" className="block text-[11px] font-semibold text-[var(--hw-ink-muted)] mb-1">
                       Amount (₹)
                     </label>
                     <input
@@ -539,12 +534,12 @@ export function AiDropTab({
                       inputMode="numeric"
                       value={receiptDraft.amount}
                       onChange={(e) => setReceiptDraft({ ...receiptDraft, amount: e.target.value })}
-                      className="w-full h-10 px-3 rounded-lg bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-sm tabular-nums text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                      className="w-full h-10 px-3 rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] font-mono text-sm tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="receipt-card" className="block text-[11px] font-semibold text-[#5C5852] mb-1">
+                    <label htmlFor="receipt-card" className="block text-[11px] font-semibold text-[var(--hw-ink-muted)] mb-1">
                       Deduct Salary Card
                     </label>
                     <select
@@ -556,7 +551,7 @@ export function AiDropTab({
                           cardId: e.target.value,
                         })
                       }
-                      className="w-full h-10 px-2.5 rounded-lg bg-[#FAF8F5] border border-[#E5DEC9] text-xs font-medium text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                      className="w-full h-10 px-2.5 rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] text-xs font-medium text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                     >
                       {cards.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -567,22 +562,15 @@ export function AiDropTab({
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2.5 min-h-[40px] text-xs font-medium text-[#1E1E1E] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={receiptDraft.isImpulse}
-                    onChange={(e) =>
-                      setReceiptDraft({ ...receiptDraft, isImpulse: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-[#D96B43] rounded"
-                  />
-                  <span>Mark as an impulse purchase</span>
-                </label>
+                <MechanicalNeedImpulseToggle
+                  isImpulse={receiptDraft.isImpulse}
+                  onChange={(next) => setReceiptDraft({ ...receiptDraft, isImpulse: next })}
+                />
 
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="submit"
-                    className="flex-1 h-11 rounded-xl bg-[#4A7C59] hover:bg-[#3C6648] text-[#FAF8F5] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="flex-1 h-11 rounded-xl glass-btn-sage text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
                     <span>Save Receipt (+40 XP)</span>
@@ -590,7 +578,7 @@ export function AiDropTab({
                   <button
                     type="button"
                     onClick={handleDiscardReceipt}
-                    className="px-4 h-11 rounded-xl border border-[#E5DEC9] text-xs font-semibold text-[#5C5852] hover:text-[#1E1E1E] transition-colors cursor-pointer"
+                    className="px-4 h-11 rounded-xl glass-btn text-xs font-semibold cursor-pointer"
                   >
                     Discard
                   </button>
@@ -603,7 +591,7 @@ export function AiDropTab({
         {receiptError && (
           <div
             role="alert"
-            className="mt-3 flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+            className="mt-3 flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span className="flex-1 leading-relaxed">{receiptError}</span>
@@ -612,19 +600,19 @@ export function AiDropTab({
       </section>
 
       {/* 3. Manual Fallback Form */}
-      <section aria-labelledby="manual-entry-heading" className="pt-1">
-        <div className="flex items-baseline justify-between mb-3">
-          <h2 id="manual-entry-heading" className="font-display text-base font-bold text-[#1E1E1E]">
+      <section aria-labelledby="manual-entry-heading" className="hw-module p-5">
+        <div className="flex items-baseline justify-between mb-3.5">
+          <h2 id="manual-entry-heading" className="font-display text-base font-bold text-[var(--hw-ink)]">
             Manual Quick Entry
           </h2>
-          <span className="font-mono text-xs text-[#5C5852]">+10 XP</span>
+          <span className="font-mono text-xs text-[var(--hw-ink-muted)]">+10 XP</span>
         </div>
 
         <form onSubmit={handleManualSubmit} className="space-y-3">
           {manualError && (
             <div
               role="alert"
-              className="flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+              className="flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{manualError}</span>
@@ -633,7 +621,7 @@ export function AiDropTab({
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <label htmlFor="manual-title" className="block text-xs font-semibold text-[#5C5852] mb-1">
+              <label htmlFor="manual-title" className="block text-xs font-semibold text-[var(--hw-ink-muted)] mb-1">
                 What did you spend on?
               </label>
               <input
@@ -645,12 +633,12 @@ export function AiDropTab({
                   if (manualError) setManualError(null);
                 }}
                 placeholder="e.g. Filter Coffee"
-                className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-sm text-[#1E1E1E] placeholder:text-[#8A847A] focus:outline-none focus:border-[#D96B43]"
+                className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-sm text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] focus:outline-none focus:border-[var(--hw-amber)]"
               />
             </div>
 
             <div>
-              <label htmlFor="manual-amount" className="block text-xs font-semibold text-[#5C5852] mb-1">
+              <label htmlFor="manual-amount" className="block text-xs font-semibold text-[var(--hw-ink-muted)] mb-1">
                 Amount (₹)
               </label>
               <input
@@ -664,21 +652,21 @@ export function AiDropTab({
                   if (manualError) setManualError(null);
                 }}
                 placeholder="65"
-                className="w-full h-11 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-sm tabular-nums text-[#1E1E1E] placeholder:text-[#8A847A] focus:outline-none focus:border-[#D96B43]"
+                className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-sm tabular-nums text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] focus:outline-none focus:border-[var(--hw-amber)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 items-end">
             <div>
-              <label htmlFor="manual-category" className="block text-xs font-semibold text-[#5C5852] mb-1">
+              <label htmlFor="manual-category" className="block text-xs font-semibold text-[var(--hw-ink-muted)] mb-1">
                 Category
               </label>
               <select
                 id="manual-category"
                 value={manualCategory}
                 onChange={(e) => setManualCategory(e.target.value as ExpenseCategory)}
-                className="w-full h-11 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-xs font-medium text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                className="w-full h-11 px-3 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-xs font-medium text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
               >
                 {EXPENSE_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -688,26 +676,26 @@ export function AiDropTab({
               </select>
             </div>
 
-            <label className="flex items-center gap-2 h-11 px-3 rounded-xl bg-[#F2EDE4]/70 border border-[#E5DEC9] text-xs font-medium text-[#1E1E1E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={manualImpulse}
-                onChange={(e) => setManualImpulse(e.target.checked)}
-                className="w-4 h-4 accent-[#D96B43] rounded"
+            <div>
+              <span className="block text-xs font-semibold text-[var(--hw-ink-muted)] mb-1">
+                Spend Type
+              </span>
+              <MechanicalNeedImpulseToggle
+                isImpulse={manualImpulse}
+                onChange={setManualImpulse}
               />
-              <span>Impulse spend</span>
-            </label>
+            </div>
           </div>
 
           {matchedManualCard && (
-            <p className="text-[11px] text-[#5C5852]">
-              Auto-deducts from <strong className="text-[#1E1E1E]">{matchedManualCard.name}</strong> card.
+            <p className="text-[11px] text-[var(--hw-ink-muted)]">
+              Auto-deducts from <strong className="text-[var(--hw-ink)]">{matchedManualCard.name}</strong> card.
             </p>
           )}
 
           <button
             type="submit"
-            className="w-full h-12 rounded-xl bg-[#1E1E1E] hover:bg-[#33302C] text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="w-full h-12 rounded-xl glass-btn-dark text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Add Manual Expense</span>

@@ -26,6 +26,7 @@ import {
 } from '../utils/upi';
 import { formatINR } from '../utils/finance';
 import { classifyMerchantWithAi, GeminiServiceError } from '../services/geminiService';
+import { MechanicalNeedImpulseToggle } from './HardwarePrimitives';
 
 interface ScanPayModalProps {
   isOpen: boolean;
@@ -133,7 +134,6 @@ export function ScanPayModal({
     setAmountInput(decoded.amount ? String(decoded.amount) : '');
     setRouteReason('');
 
-    // If user explicitly tapped Pay from a specific Salary Card, honor that card first unless VPA memory exists
     const autoRoute = resolveAutoCardRoute({
       vpa: decoded.vpa,
       mcc: decoded.mcc,
@@ -167,7 +167,6 @@ export function ScanPayModal({
       return;
     }
 
-    // Layer 3: Gemini Smart Inference for uncategorized personal/local QRs
     setIsClassifying(true);
     setRouteBadge('Layer 3 · AI Smart Inference');
     try {
@@ -213,9 +212,7 @@ export function ScanPayModal({
           setRawInput(decodedText);
           void handleDecodeUpiString(decodedText);
         },
-        () => {
-          // Ignore per-frame no-QR scan misses
-        }
+        () => {}
       );
     } catch {
       setCameraActive(false);
@@ -228,7 +225,6 @@ export function ScanPayModal({
   const handleUploadQrImage = async (file: File) => {
     setError(null);
     try {
-      // Try native BarcodeDetector first when supported, else html5-qrcode scanFile
       if ('BarcodeDetector' in window) {
         const DetectorCtor = (
           window as unknown as {
@@ -291,7 +287,7 @@ export function ScanPayModal({
       qrDataUrl = await QRCode.toDataURL(upiLink, {
         width: 220,
         margin: 2,
-        color: { dark: '#1E1E1E', light: '#FAF8F5' },
+        color: { dark: '#181818', light: '#FAF9F6' },
       });
     } catch {
       qrDataUrl = '';
@@ -305,7 +301,6 @@ export function ScanPayModal({
       cardName: targetCard.name,
     });
 
-    // Trigger UPI app deep link on mobile devices
     if (/android|iphone|ipad|ipod/i.test(navigator.userAgent)) {
       window.location.href = upiLink;
     }
@@ -326,16 +321,16 @@ export function ScanPayModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="scan-pay-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1E1E1E]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[#FAF8F5] rounded-t-3xl sm:rounded-3xl border border-[#E5DEC9] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden transition-colors duration-300">
         {/* Header */}
-        <div className="px-5 pt-5 pb-3.5 border-b border-[#E5DEC9] flex items-start justify-between gap-3 shrink-0">
+        <div className="px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
           <div>
-            <p className="text-[11px] font-bold text-[#D96B43]">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--hw-amber-text)]">
               Global UPI Auto-Router · +20 XP
             </p>
-            <h2 id="scan-pay-title" className="font-display text-lg font-extrabold text-[#1E1E1E]">
+            <h2 id="scan-pay-title" className="font-display text-lg font-bold text-[var(--hw-ink)] mt-0.5">
               Scan &amp; Pay
             </h2>
           </div>
@@ -346,56 +341,54 @@ export function ScanPayModal({
               onClose();
             }}
             aria-label="Close Scan and Pay"
-            className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-xl text-[#5C5852] hover:bg-[#F2EDE4]"
+            className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Hidden element for file QR scanner */}
         <div id={`${scannerDomId}-file`} className="hidden" />
 
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 text-xs text-[#A83A1C] bg-[#FDF1EC] border border-[#EBC7B8] rounded-xl px-3.5 py-2.5"
+              className="flex items-start gap-2 text-xs text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3.5 py-2.5"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Post-Pay Launch & Desktop QR Fallback */}
           {launchedReceipt ? (
             <div className="space-y-4 text-center">
-              <div className="rounded-2xl bg-[#E9F1EC] border border-[#C6DACD] p-4 space-y-1">
-                <CheckCircle2 className="w-6 h-6 text-[#4A7C59] mx-auto" aria-hidden="true" />
-                <p className="font-display text-sm font-bold text-[#1E1E1E]">
+              <div className="rounded-2xl bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] p-4 space-y-1">
+                <CheckCircle2 className="w-6 h-6 text-[var(--hw-sage)] mx-auto" aria-hidden="true" />
+                <p className="font-display text-sm font-bold text-[var(--hw-ink)]">
                   Deducted {formatINR(launchedReceipt.amount)} from {launchedReceipt.cardName}
                 </p>
-                <p className="text-xs text-[#366144]">
+                <p className="text-xs text-[var(--hw-sage)]">
                   Payee: {launchedReceipt.payeeName} · VPA saved for instant 0ms routing next time
                 </p>
               </div>
 
               {launchedReceipt.qrDataUrl && (
-                <div className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 inline-flex flex-col items-center">
+                <div className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-4 inline-flex flex-col items-center">
                   <img
                     src={launchedReceipt.qrDataUrl}
                     alt={`UPI payment QR code for ${launchedReceipt.payeeName}`}
-                    className="w-44 h-44 rounded-xl border border-[#E5DEC9]"
+                    className="w-44 h-44 rounded-xl border border-[var(--hw-border)] bg-[#FAF9F6]"
                   />
-                  <p className="text-[11px] text-[#5C5852] mt-2">
+                  <p className="text-[11px] text-[var(--hw-ink-muted)] mt-2">
                     On desktop? Scan with GPay, PhonePe, or Paytm
                   </p>
                 </div>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <a
                   href={launchedReceipt.upiLink}
-                  className="w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] text-[#FAF8F5] text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  className="w-full h-12 rounded-xl glass-btn-amber text-sm font-semibold flex items-center justify-center gap-2"
                 >
                   <ExternalLink className="w-4 h-4" aria-hidden="true" />
                   <span>Open UPI App (GPay / PhonePe / Paytm)</span>
@@ -403,19 +396,18 @@ export function ScanPayModal({
                 <button
                   type="button"
                   onClick={resetForNext}
-                  className="w-full h-11 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] text-xs font-semibold text-[#1E1E1E] cursor-pointer"
+                  className="w-full h-11 rounded-xl glass-btn text-xs font-semibold cursor-pointer"
                 >
                   Scan Another QR
                 </button>
               </div>
             </div>
           ) : !parsedQr ? (
-            /* Step A: Scan / Upload / Paste UPI QR */
             <div className="space-y-4">
               <div
                 role="tablist"
                 aria-label="QR input method"
-                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F2EDE4] border border-[#E5DEC9]"
+                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]"
               >
                 <button
                   type="button"
@@ -425,10 +417,10 @@ export function ScanPayModal({
                     void stopCamera();
                     setInputMode('paste');
                   }}
-                  className={`h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     inputMode === 'paste'
-                      ? 'bg-[#FAF8F5] text-[#1E1E1E] shadow-xs'
-                      : 'text-[#5C5852]'
+                      ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                      : 'text-[var(--hw-ink-muted)]'
                   }`}
                 >
                   <Keyboard className="w-3.5 h-3.5" aria-hidden="true" />
@@ -442,10 +434,10 @@ export function ScanPayModal({
                     setInputMode('camera');
                     void handleStartCamera();
                   }}
-                  className={`h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     inputMode === 'camera'
-                      ? 'bg-[#FAF8F5] text-[#1E1E1E] shadow-xs'
-                      : 'text-[#5C5852]'
+                      ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                      : 'text-[var(--hw-ink-muted)]'
                   }`}
                 >
                   <Camera className="w-3.5 h-3.5" aria-hidden="true" />
@@ -459,10 +451,10 @@ export function ScanPayModal({
                     void stopCamera();
                     setInputMode('upload');
                   }}
-                  className={`h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     inputMode === 'upload'
-                      ? 'bg-[#FAF8F5] text-[#1E1E1E] shadow-xs'
-                      : 'text-[#5C5852]'
+                      ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
+                      : 'text-[var(--hw-ink-muted)]'
                   }`}
                 >
                   <ImageUp className="w-3.5 h-3.5" aria-hidden="true" />
@@ -474,13 +466,13 @@ export function ScanPayModal({
                 <div className="space-y-3">
                   <div
                     id={scannerDomId}
-                    className="w-full min-h-[220px] rounded-2xl overflow-hidden bg-[#1E1E1E] border border-[#E5DEC9]"
+                    className="w-full min-h-[220px] rounded-2xl overflow-hidden bg-[#141413] border border-[var(--hw-border)]"
                   />
                   {!cameraActive && (
                     <button
                       type="button"
                       onClick={() => void handleStartCamera()}
-                      className="w-full h-11 rounded-xl bg-[#1E1E1E] text-[#FAF8F5] text-xs font-semibold cursor-pointer"
+                      className="w-full h-11 rounded-xl glass-btn-dark text-xs font-semibold cursor-pointer"
                     >
                       Retry Camera Scanner
                     </button>
@@ -489,9 +481,9 @@ export function ScanPayModal({
               )}
 
               {inputMode === 'upload' && (
-                <div className="rounded-2xl border border-dashed border-[#C9BEA8] bg-[#F2EDE4]/60 p-6 text-center space-y-3">
-                  <QrCode className="w-6 h-6 text-[#D96B43] mx-auto" aria-hidden="true" />
-                  <p className="text-xs font-semibold text-[#1E1E1E]">
+                <div className="rounded-2xl border border-dashed border-[var(--hw-border-strong)] bg-[var(--hw-surface-subtle)] p-6 text-center space-y-3">
+                  <QrCode className="w-6 h-6 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] mx-auto" aria-hidden="true" />
+                  <p className="text-xs font-semibold text-[var(--hw-ink)]">
                     Pick a merchant QR photo from your gallery
                   </p>
                   <input
@@ -507,7 +499,7 @@ export function ScanPayModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-4 h-11 rounded-xl bg-[#1E1E1E] text-[#FAF8F5] text-xs font-semibold cursor-pointer"
+                    className="px-4 h-11 rounded-xl glass-btn-dark text-xs font-semibold cursor-pointer"
                   >
                     Upload QR Image
                   </button>
@@ -519,7 +511,7 @@ export function ScanPayModal({
                   <div>
                     <label
                       htmlFor="upi-paste-input"
-                      className="block text-xs font-semibold text-[#1E1E1E] mb-1.5"
+                      className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5"
                     >
                       Paste UPI ID or <span className="font-mono">upi://pay</span> QR string
                     </label>
@@ -532,22 +524,21 @@ export function ScanPayModal({
                         if (error) setError(null);
                       }}
                       placeholder="e.g. ramesh.chai@okicici or upi://pay?pa=..."
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-xs text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                      className="w-full h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-xs text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] focus:outline-none focus:border-[var(--hw-amber)]"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={() => void handleDecodeUpiString(rawInput)}
-                    className="w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] text-[#FAF8F5] text-sm font-semibold cursor-pointer"
+                    className="w-full h-12 rounded-xl glass-btn-amber text-sm font-semibold cursor-pointer"
                   >
                     Auto-Route &amp; Continue
                   </button>
                 </div>
               )}
 
-              {/* Quick Sample QR Chips for instant testing */}
-              <div className="pt-3 border-t border-[#E5DEC9] space-y-2">
-                <p className="text-[11px] font-semibold text-[#5C5852]">
+              <div className="pt-3 border-t border-[var(--hw-border)] space-y-2">
+                <p className="text-[11px] font-semibold text-[var(--hw-ink-muted)]">
                   Test 3-Layer Auto-Router with sample QRs
                 </p>
                 <div className="space-y-1.5">
@@ -559,40 +550,38 @@ export function ScanPayModal({
                         setRawInput(chip.uri);
                         void handleDecodeUpiString(chip.uri);
                       }}
-                      className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[#F2EDE4] hover:bg-[#EAE2D4] border border-[#E5DEC9] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      className="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--hw-surface-subtle)] hover:bg-[var(--hw-surface-alt)] border border-[var(--hw-border)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
                     >
-                      <span className="text-xs font-semibold text-[#1E1E1E]">{chip.label}</span>
-                      <Sparkles className="w-3.5 h-3.5 text-[#D96B43] shrink-0" aria-hidden="true" />
+                      <span className="text-xs font-semibold text-[var(--hw-ink)]">{chip.label}</span>
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] shrink-0" aria-hidden="true" />
                     </button>
                   ))}
                 </div>
               </div>
             </div>
           ) : (
-            /* Step B: 1-Screen Pay Confirmation */
             <form onSubmit={handleConfirmPay} className="space-y-4">
-              <div className="rounded-2xl bg-[#F2EDE4] border border-[#E5DEC9] p-4 space-y-2">
+              <div className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] text-[#5C5852]">Paying Merchant</p>
-                    <h3 className="font-display text-base font-extrabold text-[#1E1E1E] truncate">
+                    <p className="text-[11px] text-[var(--hw-ink-muted)]">Paying Merchant</p>
+                    <h3 className="font-display text-base font-bold text-[var(--hw-ink)] truncate">
                       {parsedQr.payeeName}
                     </h3>
-                    <p className="font-mono text-[11px] text-[#5C5852] truncate">{parsedQr.vpa}</p>
+                    <p className="font-mono text-[11px] text-[var(--hw-ink-muted)] truncate">{parsedQr.vpa}</p>
                   </div>
                   <button
                     type="button"
                     onClick={resetForNext}
-                    className="text-xs font-semibold text-[#D96B43] hover:underline shrink-0 cursor-pointer"
+                    className="text-xs font-semibold text-[var(--hw-amber-text)] hover:underline shrink-0 cursor-pointer"
                   >
                     Change QR
                   </button>
                 </div>
 
-                {/* Routing Layer Badge */}
-                <div className="pt-2 border-t border-[#E5DEC9]">
+                <div className="pt-2.5 border-t border-[var(--hw-border)]">
                   {isClassifying ? (
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#D96B43]">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[var(--hw-amber-text)]">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                       <span>Matching the right Salary Card...</span>
                     </div>
@@ -600,12 +589,12 @@ export function ScanPayModal({
                     <div className="space-y-1">
                       <p
                         data-testid="auto-route-badge"
-                        className="text-xs font-bold text-[#366144]"
+                        className="text-xs font-bold text-[var(--hw-sage)]"
                       >
                         Auto-routed to: {selectedBalance?.card.name} (
                         {formatINR(selectedBalance?.remaining ?? 0)} left)
                       </p>
-                      <p className="text-[11px] text-[#5C5852]">
+                      <p className="text-[11px] text-[var(--hw-ink-muted)]">
                         {routeBadge}
                         {routeReason ? ` · ${routeReason}` : ''}
                       </p>
@@ -614,11 +603,10 @@ export function ScanPayModal({
                 </div>
               </div>
 
-              {/* Subtle tap-to-switch override dropdown */}
               <div>
                 <label
                   htmlFor="scan-pay-card-override"
-                  className="block text-[11px] font-semibold text-[#5C5852] mb-1"
+                  className="block text-[11px] font-semibold text-[var(--hw-ink-muted)] mb-1"
                 >
                   Salary Card (tap only if you want to switch)
                 </label>
@@ -633,7 +621,7 @@ export function ScanPayModal({
                       setResolvedCategory(nextCard.categories[0]);
                     }
                   }}
-                  className="w-full h-11 px-3 rounded-xl bg-[#FAF8F5] border border-[#E5DEC9] text-xs font-semibold text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                  className="w-full h-11 px-3 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-xs font-semibold text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                 >
                   {cardBalances.map((cb) => (
                     <option key={cb.card.id} value={cb.card.id}>
@@ -646,7 +634,7 @@ export function ScanPayModal({
               <div>
                 <label
                   htmlFor="scan-pay-amount"
-                  className="block text-xs font-semibold text-[#1E1E1E] mb-1.5"
+                  className="block text-xs font-semibold text-[var(--hw-ink)] mb-1.5"
                 >
                   Amount (₹ INR)
                 </label>
@@ -661,24 +649,21 @@ export function ScanPayModal({
                     if (error) setError(null);
                   }}
                   placeholder="Enter ₹ amount"
-                  className="w-full h-14 px-4 rounded-2xl bg-[#FAF8F5] border border-[#E5DEC9] font-mono text-2xl font-bold tabular-nums text-[#1E1E1E] focus:outline-none focus:border-[#D96B43]"
+                  className="w-full h-14 px-4 rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-2xl font-bold tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 min-h-[40px] text-xs font-medium text-[#1E1E1E] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isImpulse}
-                  onChange={(e) => setIsImpulse(e.target.checked)}
-                  className="w-4 h-4 accent-[#D96B43] rounded"
-                />
-                <span>Tag as impulse spend</span>
-              </label>
+              <div>
+                <span className="block text-[11px] font-semibold text-[var(--hw-ink-muted)] mb-1.5">
+                  Spend Classification
+                </span>
+                <MechanicalNeedImpulseToggle isImpulse={isImpulse} onChange={setIsImpulse} />
+              </div>
 
               <button
                 type="submit"
                 disabled={isClassifying}
-                className="w-full h-12 rounded-xl bg-[#D96B43] hover:bg-[#BE5630] disabled:opacity-60 text-[#FAF8F5] text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full h-12 rounded-xl glass-btn-amber disabled:opacity-60 text-sm font-semibold cursor-pointer"
               >
                 Pay &amp; Deduct {amountInput ? formatINR(Number(amountInput) || 0) : ''} (+20 XP)
               </button>
