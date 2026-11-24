@@ -448,96 +448,109 @@ export default function App() {
     showToast('Transactions cleared', 'Start fresh with Scan & Pay or Import Bank Statement.');
   };
 
+  const isAnyModalOpen =
+    isSettingsOpen ||
+    isCardSetupOpen ||
+    isScanPayOpen ||
+    Boolean(coverTargetCardId) ||
+    isStatementModalOpen;
+
   return (
-    <div className="min-h-screen hw-dot-grid flex justify-center transition-colors duration-300">
-      <div className="w-full max-w-md min-h-screen hw-dot-grid sm:border-x sm:border-[var(--hw-border)] sm:shadow-[0_0_50px_rgba(0,0,0,0.08)] dark:sm:shadow-[0_0_60px_rgba(0,0,0,0.45)] flex flex-col relative overflow-x-clip transition-colors duration-300">
+    <div className="min-h-screen studio-canvas flex justify-center transition-colors duration-300">
+      <div className="w-full max-w-md min-h-screen studio-canvas sm:border-x sm:border-[var(--hw-border)] sm:shadow-[0_0_60px_rgba(42,27,40,0.06)] dark:sm:shadow-[0_0_70px_rgba(0,0,0,0.5)] flex flex-col relative overflow-x-clip transition-colors duration-300">
         <OfflineIndicator />
 
-        <HeaderBar
-          profile={state.profile}
-          levelInfo={levelInfo}
-          activeTab={activeTab}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onOpenRoast={() => setActiveTab('roast')}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-        />
+        <div
+          className={`flex flex-col flex-1 transition-all duration-300 ease-out origin-top ${
+            isAnyModalOpen ? 'scale-[0.98] opacity-90 pointer-events-none select-none' : 'scale-100 opacity-100'
+          }`}
+        >
+          <HeaderBar
+            profile={state.profile}
+            levelInfo={levelInfo}
+            activeTab={activeTab}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onOpenRoast={() => setActiveTab('roast')}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+          />
 
-        <main className="flex-1 pb-28">
-          {activeTab === 'dashboard' && (
-            <DashboardTab
-              profile={state.profile}
-              cards={state.cards}
-              cardBalances={cardBalances}
-              transactions={currentMonthTransactions}
-              stats={stats}
-              onDeleteTransaction={handleDeleteTransaction}
-              onNavigateAiDrop={() => setActiveTab('ai-drop')}
-              onOpenCardSetup={() => setIsCardSetupOpen(true)}
-              onOpenScanPayForCard={(cardId) => {
-                setScanPayCardId(cardId);
-                setIsScanPayOpen(true);
-              }}
-              onOpenCoverTransfer={(cardId) => setCoverTargetCardId(cardId)}
-              onOpenStatementImport={() => setIsStatementModalOpen(true)}
-              onSimulatePaydayRollover={handleSimulatePaydayRollover}
-            />
-          )}
+          <main className="flex-1 pb-28">
+            {activeTab === 'dashboard' && (
+              <DashboardTab
+                profile={state.profile}
+                cards={state.cards}
+                cardBalances={cardBalances}
+                transactions={currentMonthTransactions}
+                stats={stats}
+                onDeleteTransaction={handleDeleteTransaction}
+                onNavigateAiDrop={() => setActiveTab('ai-drop')}
+                onOpenCardSetup={() => setIsCardSetupOpen(true)}
+                onOpenScanPayForCard={(cardId) => {
+                  setScanPayCardId(cardId);
+                  setIsScanPayOpen(true);
+                }}
+                onOpenCoverTransfer={(cardId) => setCoverTargetCardId(cardId)}
+                onOpenStatementImport={() => setIsStatementModalOpen(true)}
+                onSimulatePaydayRollover={handleSimulatePaydayRollover}
+              />
+            )}
 
-          {activeTab === 'summary' && (
-            <SummaryTab
-              profile={state.profile}
-              cards={state.cards}
-              cardBalances={cardBalances}
-              transactions={state.transactions}
-              currentMonthStats={stats}
-              onOpenRoastCard={() => setActiveTab('roast')}
-            />
-          )}
+            {activeTab === 'summary' && (
+              <SummaryTab
+                profile={state.profile}
+                cards={state.cards}
+                cardBalances={cardBalances}
+                transactions={state.transactions}
+                currentMonthStats={stats}
+                onOpenRoastCard={() => setActiveTab('roast')}
+              />
+            )}
 
-          {activeTab === 'ai-drop' && (
-            <AiDropTab
-              cards={state.cards}
-              sharedReceiptFile={sharedReceiptFile}
-              sharedTextPayload={sharedTextPayload}
-              onConsumeSharedPayload={() => {
-                setSharedReceiptFile(null);
-                setSharedTextPayload(null);
-              }}
-              onOpenStatementImport={() => setIsStatementModalOpen(true)}
-              onAddParsedTransactions={handleAddParsedTransactions}
-            />
-          )}
+            {activeTab === 'ai-drop' && (
+              <AiDropTab
+                cards={state.cards}
+                sharedReceiptFile={sharedReceiptFile}
+                sharedTextPayload={sharedTextPayload}
+                onConsumeSharedPayload={() => {
+                  setSharedReceiptFile(null);
+                  setSharedTextPayload(null);
+                }}
+                onOpenStatementImport={() => setIsStatementModalOpen(true)}
+                onAddParsedTransactions={handleAddParsedTransactions}
+              />
+            )}
 
-          {activeTab === 'quests' && (
-            <QuestsTab
-              quests={state.quests}
-              suggestedQuests={state.aiAnalysis?.customQuests ?? []}
-              isGeneratingAi={isAnalyzingAi}
-              aiError={aiCoachError}
-              onGenerateAiQuests={handleRefreshAiAnalysis}
-              onAcceptSuggestedQuest={handleAcceptSuggestedQuest}
-              onUpdateQuestProgress={handleUpdateQuestProgress}
-              onClaimQuest={handleClaimQuest}
-            />
-          )}
+            {activeTab === 'quests' && (
+              <QuestsTab
+                quests={state.quests}
+                suggestedQuests={state.aiAnalysis?.customQuests ?? []}
+                isGeneratingAi={isAnalyzingAi}
+                aiError={aiCoachError}
+                onGenerateAiQuests={handleRefreshAiAnalysis}
+                onAcceptSuggestedQuest={handleAcceptSuggestedQuest}
+                onUpdateQuestProgress={handleUpdateQuestProgress}
+                onClaimQuest={handleClaimQuest}
+              />
+            )}
 
-          {activeTab === 'roast' && (
-            <RoastCardTab
-              profile={state.profile}
-              stats={stats}
-              levelInfo={levelInfo}
-              analysis={state.aiAnalysis}
-              existingQuests={state.quests}
-              theme={theme}
-              isRefreshing={isAnalyzingAi}
-              aiError={aiCoachError}
-              onRefreshAnalysis={handleRefreshAiAnalysis}
-              onAcceptSuggestedQuest={handleAcceptSuggestedQuest}
-              onNotify={showToast}
-            />
-          )}
-        </main>
+            {activeTab === 'roast' && (
+              <RoastCardTab
+                profile={state.profile}
+                stats={stats}
+                levelInfo={levelInfo}
+                analysis={state.aiAnalysis}
+                existingQuests={state.quests}
+                theme={theme}
+                isRefreshing={isAnalyzingAi}
+                aiError={aiCoachError}
+                onRefreshAnalysis={handleRefreshAiAnalysis}
+                onAcceptSuggestedQuest={handleAcceptSuggestedQuest}
+                onNotify={showToast}
+              />
+            )}
+          </main>
+        </div>
 
         <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 

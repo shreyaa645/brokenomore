@@ -287,7 +287,7 @@ export function ScanPayModal({
       qrDataUrl = await QRCode.toDataURL(upiLink, {
         width: 220,
         margin: 2,
-        color: { dark: '#181818', light: '#FAF9F6' },
+        color: { dark: '#2A1B28', light: '#FAF8F5' },
       });
     } catch {
       qrDataUrl = '';
@@ -377,7 +377,7 @@ export function ScanPayModal({
                   <img
                     src={launchedReceipt.qrDataUrl}
                     alt={`UPI payment QR code for ${launchedReceipt.payeeName}`}
-                    className="w-44 h-44 rounded-xl border border-[var(--hw-border)] bg-[#FAF9F6]"
+                    className="w-44 h-44 rounded-2xl border border-[var(--hw-border)] bg-[#FAF8F5]"
                   />
                   <p className="text-[11px] text-[var(--hw-ink-muted)] mt-2">
                     On desktop? Scan with GPay, PhonePe, or Paytm
@@ -388,7 +388,7 @@ export function ScanPayModal({
               <div className="space-y-2.5">
                 <a
                   href={launchedReceipt.upiLink}
-                  className="w-full h-12 rounded-xl glass-btn-amber text-sm font-semibold flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-full glass-btn-amber text-sm font-semibold flex items-center justify-center gap-2"
                 >
                   <ExternalLink className="w-4 h-4" aria-hidden="true" />
                   <span>Open UPI App (GPay / PhonePe / Paytm)</span>
@@ -396,7 +396,7 @@ export function ScanPayModal({
                 <button
                   type="button"
                   onClick={resetForNext}
-                  className="w-full h-11 rounded-xl glass-btn text-xs font-semibold cursor-pointer"
+                  className="w-full h-11 rounded-full glass-btn text-xs font-semibold cursor-pointer"
                 >
                   Scan Another QR
                 </button>
@@ -499,7 +499,7 @@ export function ScanPayModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-4 h-11 rounded-xl glass-btn-dark text-xs font-semibold cursor-pointer"
+                    className="px-5 h-11 rounded-full glass-btn-dark text-xs font-semibold cursor-pointer"
                   >
                     Upload QR Image
                   </button>
@@ -530,7 +530,7 @@ export function ScanPayModal({
                   <button
                     type="button"
                     onClick={() => void handleDecodeUpiString(rawInput)}
-                    className="w-full h-12 rounded-xl glass-btn-amber text-sm font-semibold cursor-pointer"
+                    className="w-full h-12 rounded-full glass-btn-amber text-sm font-semibold cursor-pointer"
                   >
                     Auto-Route &amp; Continue
                   </button>
@@ -663,7 +663,7 @@ export function ScanPayModal({
               <button
                 type="submit"
                 disabled={isClassifying}
-                className="w-full h-12 rounded-xl glass-btn-amber disabled:opacity-60 text-sm font-semibold cursor-pointer"
+                className="w-full h-12 rounded-full glass-btn-amber disabled:opacity-60 text-sm font-semibold cursor-pointer"
               >
                 Pay &amp; Deduct {amountInput ? formatINR(Number(amountInput) || 0) : ''} (+20 XP)
               </button>

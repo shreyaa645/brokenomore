@@ -336,7 +336,7 @@ export function StatementImportModal({
                               prev.map((d) => (d.id === item.id ? { ...d, selected: checked } : d))
                             );
                           }}
-                          className="w-4 h-4 mt-0.5 accent-[#F5B800] shrink-0"
+                          className="w-4 h-4 mt-0.5 accent-[#E57A44] dark:accent-[#93C572] shrink-0"
                         />
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-[var(--hw-ink)] truncate">

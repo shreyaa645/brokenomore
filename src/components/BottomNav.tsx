@@ -31,7 +31,7 @@ export function BottomNav({
         onClick={() => onSelectTab(id)}
         aria-label={ariaLabel}
         aria-current={isActive ? 'page' : undefined}
-        className={`relative flex flex-col items-center justify-center min-h-[48px] gap-1 rounded-2xl transition-all duration-150 active:scale-[0.95] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#F5B800] ${
+        className={`relative flex flex-col items-center justify-center min-h-[48px] gap-1 rounded-full transition-all duration-200 hover:scale-[1.04] active:scale-[0.94] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#E57A44] dark:focus-visible:outline-[#93C572] ${
           isActive
             ? 'text-[var(--hw-ink)] font-semibold'
             : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)] font-medium'
@@ -39,15 +39,17 @@ export function BottomNav({
       >
         <span className="relative flex items-center justify-center">
           <Icon
-            className={`w-[19px] h-[19px] transition-transform duration-150 ${
-              isActive ? 'scale-105 stroke-[2.25] text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]' : 'stroke-[1.75]'
+            className={`w-[19px] h-[19px] transition-transform duration-200 ${
+              isActive
+                ? 'scale-105 stroke-[2.25] text-[#E57A44] dark:text-[#93C572]'
+                : 'stroke-[1.75]'
             }`}
             aria-hidden="true"
           />
           {badgeCount > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-1.5 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-[var(--hw-sage)] text-[#FAF9F6] font-mono text-[10px] font-bold flex items-center justify-center tabular-nums"
+              className="absolute -top-1.5 -right-3 min-w-[16px] h-4 px-1 rounded-full bg-[#E57A44] dark:bg-[#93C572] text-white dark:text-[#1A121A] font-mono text-[10px] font-bold flex items-center justify-center tabular-nums shadow-xs"
             >
               {badgeCount}
             </span>
@@ -63,22 +65,22 @@ export function BottomNav({
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[416px] z-40 rounded-[28px] glass-dock pb-safe transition-colors duration-300"
+      className="fixed bottom-3.5 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[416px] z-40 rounded-full glass-dock pb-safe transition-colors duration-300"
     >
-      <div className="grid grid-cols-5 items-center h-[62px] px-2">
+      <div className="grid grid-cols-5 items-center h-[64px] px-2.5">
         {renderTabButton('dashboard', 'Dashboard', LayoutGrid)}
         {renderTabButton('summary', 'Summary', BarChart3)}
 
-        {/* Raised Glowing Signal Amber / Safety Orange Circular Scan & Pay Button */}
+        {/* Elevated Glowing Circular Apricot (Light) / Fresh Pistachio (Dark) Scan & Pay Orb */}
         <div className="flex flex-col items-center justify-center">
           <button
             type="button"
             onClick={onOpenScanPay}
             aria-label="Scan and Pay UPI QR"
             data-testid="dock-scan-pay-btn"
-            className="-mt-7 w-14 h-14 rounded-full bg-gradient-to-b from-[#F5B800] to-[#EA580C] text-[#181818] border-2 border-[var(--hw-surface)] shadow-[0_8px_22px_rgba(234,88,12,0.38),inset_0_1px_1px_rgba(255,255,255,0.65)] hover:scale-[1.06] active:scale-[0.94] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5B800]"
+            className="-mt-8 w-[58px] h-[58px] rounded-full bg-gradient-to-b from-[#EE8954] to-[#E56B2D] dark:from-[#A6D686] dark:to-[#82B862] text-white dark:text-[#1A121A] border-[2.5px] border-[#FFFFFF] dark:border-[#261B25] scan-orb-pulse hover:scale-[1.07] active:scale-[0.94] transition-transform duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E57A44] dark:focus-visible:outline-[#93C572]"
           >
-            <QrCode className="w-6 h-6 stroke-[2.25] text-[#181818]" aria-hidden="true" />
+            <QrCode className="w-6 h-6 stroke-[2.25]" aria-hidden="true" />
           </button>
           <span className="text-[9.5px] font-semibold text-[var(--hw-ink)] leading-none mt-1 whitespace-nowrap">
             Scan &amp; Pay

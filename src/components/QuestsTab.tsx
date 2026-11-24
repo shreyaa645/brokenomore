@@ -135,7 +135,7 @@ export function QuestsTab({
                 <button
                   type="button"
                   onClick={() => onAcceptSuggestedQuest(suggestion)}
-                  className="px-3.5 h-10 rounded-xl glass-btn-dark text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="px-4 h-10 rounded-full glass-btn-amber text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   Accept Quest
                 </button>
@@ -207,7 +207,7 @@ export function QuestsTab({
                       <button
                         type="button"
                         onClick={() => onClaimQuest(quest.id)}
-                        className="w-full h-11 rounded-xl glass-btn-sage text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full h-11 rounded-full glass-btn-sage text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                         <span>Claim +{quest.xpReward} XP</span>
@@ -219,7 +219,7 @@ export function QuestsTab({
                           onClick={() => onUpdateQuestProgress(quest.id, -1)}
                           disabled={quest.progress <= 0}
                           aria-label={`Decrease progress for ${quest.title}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl glass-btn disabled:opacity-40 cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full glass-btn disabled:opacity-40 cursor-pointer"
                         >
                           <Minus className="w-4 h-4" aria-hidden="true" />
                         </button>
@@ -227,9 +227,9 @@ export function QuestsTab({
                           type="button"
                           onClick={() => onUpdateQuestProgress(quest.id, 1)}
                           aria-label={`Log check-in for ${quest.title}`}
-                          className="flex-1 h-11 rounded-xl glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 h-11 rounded-full glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Plus className="w-4 h-4 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)]" aria-hidden="true" />
+                          <Plus className="w-4 h-4 text-[#E57A44] dark:text-[#93C572]" aria-hidden="true" />
                           <span>Log Day / Check-in</span>
                         </button>
                       </>

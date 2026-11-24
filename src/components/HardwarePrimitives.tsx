@@ -1,7 +1,68 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { formatINR } from '../utils/finance';
 import type { ThemeMode } from '../hooks/useTheme';
+
+interface ScrollRevealProps {
+  children: ReactNode;
+  className?: string;
+  delayMs?: number;
+}
+
+/**
+ * Smooth IntersectionObserver scroll fade-in reveal (opacity-0 translate-y-4 -> opacity-100 translate-y-0).
+ * Immediately visible if already in viewport or when prefers-reduced-motion is set.
+ */
+export function ScrollReveal({ children, className = '', delayMs = 0 }: ScrollRevealProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [isVisible, setIsVisible] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (isVisible) return;
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.96) {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setIsVisible(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isVisible]);
+
+  return (
+    <div
+      ref={ref}
+      style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
+      className={`transition-all duration-500 ease-out will-change-transform ${
+        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 interface AnimatedINRProps {
   value: number;
@@ -10,8 +71,7 @@ interface AnimatedINRProps {
 }
 
 /**
- * Smoothly animates INR currency transitions with tabular numerals.
- * Falls back immediately when prefers-reduced-motion is active.
+ * Rhythmic count-up/down currency ticker with tabular numerals.
  */
 export function AnimatedINR({ value, className = '', testId }: AnimatedINRProps) {
   const [displayValue, setDisplayValue] = useState(value);
@@ -32,14 +92,13 @@ export function AnimatedINR({ value, className = '', testId }: AnimatedINRProps)
       return;
     }
 
-    const duration = 380;
+    const duration = 420;
     const startTime = performance.now();
     let frameId = 0;
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / duration);
-      // Ease-out cubic matching Braun settling curve
       const eased = 1 - Math.pow(1 - progress, 3);
       const next = Math.round(from + (to - from) * eased);
       setDisplayValue(next);
@@ -69,18 +128,18 @@ export function AnimatedINR({ value, className = '', testId }: AnimatedINRProps)
 interface SegmentedDotBarProps {
   percent: number;
   segments?: number;
-  tone?: 'sage' | 'amber' | 'danger' | 'ink';
+  tone?: 'sage' | 'amber' | 'danger' | 'ink' | 'envelope';
   size?: 'sm' | 'md';
   label: string;
 }
 
 /**
- * Braun-inspired segmented dot-matrix hardware gauge that lights up segment-by-segment.
+ * Sequential LED hardware indicator strip that lights up capsule-by-capsule.
  */
 export function SegmentedDotBar({
   percent,
   segments = 20,
-  tone = 'amber',
+  tone = 'sage',
   size = 'md',
   label,
 }: SegmentedDotBarProps) {
@@ -89,12 +148,19 @@ export function SegmentedDotBar({
 
   const activeColor =
     tone === 'sage'
-      ? 'bg-[var(--hw-sage)]'
-      : tone === 'danger'
-        ? 'bg-[var(--hw-orange)]'
-        : tone === 'ink'
-          ? 'bg-[var(--hw-ink)]'
-          : 'bg-[var(--hw-amber)]';
+      ? 'bg-[var(--hw-sage)] dark:bg-[#93C572]'
+      : tone === 'envelope'
+        ? 'bg-[#4E6E42] dark:bg-[#93C572]'
+        : tone === 'danger'
+          ? 'bg-[#E56B2D] dark:bg-[#E57A44]'
+          : tone === 'ink'
+            ? 'bg-[var(--hw-ink)]'
+            : 'bg-[#E57A44] dark:bg-[#DCA134]';
+
+  const inactiveColor =
+    tone === 'envelope'
+      ? 'bg-[#2A1B28]/14 dark:bg-[#342432]'
+      : 'bg-[#E6EDE2] dark:bg-[#342432]';
 
   const heightClass = size === 'sm' ? 'h-1.5' : 'h-2.5';
 
@@ -105,7 +171,7 @@ export function SegmentedDotBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={label}
-      className="flex items-center gap-[3px] w-full"
+      className="flex items-center gap-[3.5px] w-full"
     >
       {Array.from({ length: segments }).map((_, index) => {
         const isLit = index < activeCount;
@@ -113,12 +179,10 @@ export function SegmentedDotBar({
           <span
             key={index}
             style={{
-              transitionDelay: `${Math.min(index * 12, 180)}ms`,
+              transitionDelay: `${Math.min(index * 18, 280)}ms`,
             }}
-            className={`flex-1 ${heightClass} rounded-[3px] transition-all duration-300 ${
-              isLit
-                ? `${activeColor} opacity-100`
-                : 'bg-[var(--hw-border)] opacity-60 dark:opacity-75'
+            className={`flex-1 ${heightClass} rounded-full transition-all duration-500 ease-out ${
+              isLit ? `${activeColor} opacity-100 scale-y-100` : `${inactiveColor} opacity-95`
             }`}
           />
         );
@@ -133,7 +197,7 @@ interface ThemeHardwareSwitchProps {
 }
 
 /**
- * Physical Braun-style mechanical slide/rocker toggle switch for Light & Dark Mode.
+ * Tactile Milanese mechanical slide toggle for Light (Chalk) & Dark (Midnight Fig) switching.
  */
 export function ThemeHardwareSwitch({ theme, onToggle }: ThemeHardwareSwitchProps) {
   const isDark = theme === 'dark';
@@ -145,28 +209,28 @@ export function ThemeHardwareSwitch({ theme, onToggle }: ThemeHardwareSwitchProp
       aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
       onClick={onToggle}
       data-testid="theme-hardware-toggle"
-      className="relative inline-flex items-center w-[54px] h-[30px] p-[3px] rounded-full bg-[var(--hw-surface-alt)] border border-[var(--hw-border-strong)] shadow-[inset_0_1px_3px_rgba(0,0,0,0.14)] dark:shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)] transition-colors duration-300 cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5B800]"
+      className="relative inline-flex items-center w-[54px] h-[30px] p-[3px] rounded-full bg-[#EFEBE3] dark:bg-[#342432] border border-[#DDD6CA] dark:border-[#4A3748] shadow-[inset_0_1px_3px_rgba(42,27,40,0.12)] dark:shadow-[inset_0_2px_4px_rgba(0,0,0,0.45)] transition-colors duration-300 cursor-pointer shrink-0 hover:scale-[1.03] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E57A44] dark:focus-visible:outline-[#93C572]"
     >
       <span className="w-full flex items-center justify-between px-1 pointer-events-none">
         <Sun
           className={`w-3 h-3 transition-opacity duration-200 ${
-            isDark ? 'text-[var(--hw-ink-subtle)] opacity-60' : 'text-[#8A5D00] opacity-0'
+            isDark ? 'text-[#A3A79C] opacity-60' : 'text-[#E57A44] opacity-0'
           }`}
           aria-hidden="true"
         />
         <Moon
           className={`w-3 h-3 transition-opacity duration-200 ${
-            isDark ? 'text-[#F5B800] opacity-0' : 'text-[var(--hw-ink-muted)] opacity-65'
+            isDark ? 'text-[#93C572] opacity-0' : 'text-[#70656F] opacity-65'
           }`}
           aria-hidden="true"
         />
       </span>
       <span
         aria-hidden="true"
-        className={`absolute left-[3px] top-[3px] w-[22px] h-[22px] rounded-full flex items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-[0_1px_3px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.65)] ${
+        className={`absolute left-[3px] top-[3px] w-[22px] h-[22px] rounded-full flex items-center justify-center transition-transform duration-350 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] shadow-[0_2px_6px_rgba(42,27,40,0.22),inset_0_1px_0_rgba(255,255,255,0.8)] ${
           isDark
-            ? 'translate-x-[24px] bg-[#F5B800] text-[#141413]'
-            : 'translate-x-0 bg-[#FAF9F6] text-[#181818]'
+            ? 'translate-x-[24px] bg-[#93C572] text-[#1A121A]'
+            : 'translate-x-0 bg-[#FFFFFF] text-[#2A1B28]'
         }`}
       >
         {isDark ? (
@@ -186,7 +250,7 @@ interface MechanicalNeedImpulseToggleProps {
 }
 
 /**
- * Interactive mechanical toggle pill for Need vs. Impulse with spring thumb physics.
+ * Sassy Need vs. Impulse spring slider switch with physical elastic thumb physics.
  */
 export function MechanicalNeedImpulseToggle({
   isImpulse,
@@ -198,21 +262,21 @@ export function MechanicalNeedImpulseToggle({
       id={id}
       role="group"
       aria-label="Spend type: Need or Impulse"
-      className="relative grid grid-cols-2 p-1 rounded-xl bg-[var(--hw-surface-alt)] border border-[var(--hw-border)] h-11 select-none"
+      className="relative grid grid-cols-2 p-1 rounded-full bg-[var(--hw-surface-alt)] border border-[var(--hw-border)] h-11 select-none shadow-[inset_0_1px_3px_rgba(42,27,40,0.08)] dark:shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)]"
     >
       <span
         aria-hidden="true"
-        className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-xs border ${
+        className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full transition-all duration-350 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] border ${
           isImpulse
-            ? 'translate-x-full bg-[var(--hw-amber)] border-white/40'
-            : 'translate-x-0 bg-[var(--hw-surface)] border-[var(--hw-border)]'
+            ? 'translate-x-full bg-[#E57A44] dark:bg-[#93C572] border-white/50 shadow-[0_4px_14px_rgba(229,122,68,0.35)] dark:shadow-[0_4px_16px_rgba(147,197,114,0.35)]'
+            : 'translate-x-0 bg-[var(--hw-surface)] border-white/80 dark:border-white/12 shadow-[0_2px_8px_rgba(42,27,40,0.1)]'
         }`}
       />
       <button
         type="button"
         onClick={() => onChange(false)}
         aria-pressed={!isImpulse}
-        className={`relative z-10 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`relative z-10 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap rounded-full ${
           !isImpulse ? 'text-[var(--hw-ink)]' : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
         }`}
       >
@@ -222,8 +286,10 @@ export function MechanicalNeedImpulseToggle({
         type="button"
         onClick={() => onChange(true)}
         aria-pressed={isImpulse}
-        className={`relative z-10 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-          isImpulse ? 'text-[#181818]' : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
+        className={`relative z-10 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap rounded-full ${
+          isImpulse
+            ? 'text-[#FFFFFF] dark:text-[#1A121A]'
+            : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
         }`}
       >
         Impulse

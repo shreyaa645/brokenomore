@@ -91,7 +91,7 @@ export function RoastCardTab({
             Money Vibe Report
           </h1>
           <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5">
-            9:16 Shareable Story Card · Soft Hardware Edition
+            9:16 Shareable Story Card · Milanese Studio Edition
           </p>
         </div>
       </div>
@@ -110,7 +110,7 @@ export function RoastCardTab({
       <article
         data-testid="roast-story-card"
         aria-label="Shareable Money Vibe Report Card"
-        className="relative mx-auto w-full max-w-[348px] aspect-[9/16] rounded-[24px] hw-dot-grid border border-[var(--hw-border-strong)] shadow-md overflow-hidden flex flex-col"
+        className="relative mx-auto w-full max-w-[348px] aspect-[9/16] rounded-[28px] studio-canvas border border-[var(--hw-border-strong)] shadow-lg overflow-hidden flex flex-col"
       >
         {/* Top Hardware Plate */}
         <div className="bg-[var(--hw-surface)] border-b border-[var(--hw-border)] px-5 py-3.5 shrink-0">
@@ -131,7 +131,7 @@ export function RoastCardTab({
         <div className="flex-1 p-4 flex flex-col justify-between gap-2.5 min-h-0">
           {/* Signal Amber Persona Module */}
           <div className="rounded-2xl bg-[var(--hw-surface)] border border-[var(--hw-border)] p-3.5 space-y-1.5">
-            <span className="inline-block font-mono text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded bg-[var(--hw-amber)] text-[#181818]">
+            <span className="inline-block font-mono text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-[#E57A44] text-white dark:bg-[#93C572] dark:text-[#1A121A]">
               Spending Archetype
             </span>
             <h2 className="font-display text-[20px] font-bold leading-[1.15] tracking-tight text-[var(--hw-ink)] text-balance">
@@ -220,13 +220,13 @@ export function RoastCardTab({
         )}
       </article>
 
-      {/* Tactile Glass Action Buttons */}
+      {/* Tactile 3D Specular Glass Pill Action Buttons */}
       <div className="space-y-2.5 max-w-[348px] mx-auto">
         <button
           type="button"
           onClick={onRefreshAnalysis}
           disabled={isRefreshing}
-          className="w-full h-12 rounded-xl glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full h-12 rounded-full glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
           <span>{isRefreshing ? 'Refreshing AI Analysis...' : 'Refresh AI Analysis'}</span>
@@ -236,7 +236,7 @@ export function RoastCardTab({
           <button
             type="button"
             onClick={handleCopySummary}
-            className="h-11 rounded-xl glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="h-11 rounded-full glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             {copied ? (
               <>
@@ -254,7 +254,7 @@ export function RoastCardTab({
           <button
             type="button"
             onClick={handleDownloadCard}
-            className="h-11 rounded-xl glass-btn-dark text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="h-11 rounded-full glass-btn-dark text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4" aria-hidden="true" />
             <span>Download Card</span>
@@ -285,7 +285,7 @@ export function RoastCardTab({
                   type="button"
                   disabled={alreadyAdded}
                   onClick={() => onAcceptSuggestedQuest(q)}
-                  className={`px-3 h-10 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                  className={`px-3.5 h-10 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1 ${
                     alreadyAdded
                       ? 'bg-[var(--hw-sage-soft)] text-[var(--hw-sage)] border border-[var(--hw-sage-border)] cursor-default'
                       : 'glass-btn-dark cursor-pointer'

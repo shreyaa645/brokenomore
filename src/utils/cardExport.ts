@@ -109,46 +109,39 @@ export function downloadRoastCardPng(
   const isDark = theme === 'dark';
   const palette = isDark
     ? {
-        canvas: '#141413',
-        dot: '#2A2927',
-        surface: '#1E1E1C',
-        surfaceAlt: '#262523',
-        border: '#32312E',
-        ink: '#F4F2EC',
-        muted: '#9A968E',
-        amber: '#F5B800',
-        amberText: '#F5C842',
-        sage: '#4E8D6B',
-        sageSoft: '#182920',
-        sageBorder: '#2B4A39',
-        danger: '#F06A47',
+        canvas: '#1A121A',
+        surface: '#261B25',
+        surfaceAlt: '#342432',
+        border: '#362835',
+        ink: '#F7F3EF',
+        muted: '#A3A79C',
+        amber: '#93C572',
+        amberInk: '#1A121A',
+        amberText: '#DCA134',
+        sage: '#93C572',
+        sageSoft: '#22301F',
+        sageBorder: '#3B5235',
+        danger: '#E57A44',
       }
     : {
-        canvas: '#ECEAE2',
-        dot: '#C8C4B8',
-        surface: '#FAF9F6',
-        surfaceAlt: '#DFDDD4',
-        border: '#D2CFC4',
-        ink: '#181818',
-        muted: '#66635B',
-        amber: '#F5B800',
-        amberText: '#8A5D00',
-        sage: '#3D6B52',
-        sageSoft: '#E5EFE9',
-        sageBorder: '#BDD3C5',
-        danger: '#C84321',
+        canvas: '#FAF8F5',
+        surface: '#FFFFFF',
+        surfaceAlt: '#F3EFE8',
+        border: '#E6E1D8',
+        ink: '#2A1B28',
+        muted: '#70656F',
+        amber: '#E57A44',
+        amberInk: '#FFFFFF',
+        amberText: '#B84C19',
+        sage: '#58784C',
+        sageSoft: '#E6EDE2',
+        sageBorder: '#C8D7C0',
+        danger: '#C94632',
       };
 
-  // Matte hardware canvas with subtle micro-dot grid
+  // Smooth solid Milanese Studio canvas (no dots or grids)
   ctx.fillStyle = palette.canvas;
   ctx.fillRect(0, 0, width, height);
-
-  ctx.fillStyle = palette.dot;
-  for (let gx = 24; gx < width; gx += 32) {
-    for (let gy = 24; gy < height; gy += 32) {
-      ctx.fillRect(gx, gy, 3, 3);
-    }
-  }
 
   // Top Header Plate
   drawRoundedRect(ctx, 64, 64, width - 128, 176, 36);
@@ -173,19 +166,19 @@ export function downloadRoastCardPng(
   ctx.font = '500 24px "IBM Plex Mono", monospace';
   ctx.fillText(`${profile.name}'s Money Vibe Report · Lvl ${levelInfo.level}`, 112, 198);
 
-  // Signal Amber Persona Module
+  // Milanese Archetype Module
   drawRoundedRect(ctx, 64, 276, width - 128, 300, 36);
   ctx.fillStyle = palette.surface;
   ctx.fill();
   ctx.strokeStyle = palette.border;
   ctx.stroke();
 
-  drawRoundedRect(ctx, 112, 324, 336, 48, 12);
+  drawRoundedRect(ctx, 112, 324, 344, 48, 24);
   ctx.fillStyle = palette.amber;
   ctx.fill();
-  ctx.fillStyle = '#181818';
+  ctx.fillStyle = palette.amberInk;
   ctx.font = '700 22px "IBM Plex Mono", monospace';
-  ctx.fillText('SPENDING ARCHETYPE', 136, 356);
+  ctx.fillText('SPENDING ARCHETYPE', 140, 356);
 
   ctx.fillStyle = palette.ink;
   ctx.font = '700 66px "Space Grotesk", sans-serif';

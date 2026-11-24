@@ -191,11 +191,11 @@ export function SummaryTab({
             <h2 id="month-tx-heading" className="font-display text-sm font-bold text-[var(--hw-ink)]">
               Month Transactions
             </h2>
-            <div className="inline-flex p-1 rounded-xl bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]">
+            <div className="inline-flex p-1 rounded-full bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]">
               <button
                 type="button"
                 onClick={() => setDetailFilter('all')}
-                className={`px-2.5 h-7 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                className={`px-3 h-7 rounded-full text-[11px] font-semibold cursor-pointer ${
                   detailFilter === 'all'
                     ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
                     : 'text-[var(--hw-ink-muted)]'
@@ -206,9 +206,9 @@ export function SummaryTab({
               <button
                 type="button"
                 onClick={() => setDetailFilter('impulse')}
-                className={`px-2.5 h-7 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                className={`px-3 h-7 rounded-full text-[11px] font-semibold cursor-pointer ${
                   detailFilter === 'impulse'
-                    ? 'bg-[var(--hw-amber)] text-[#181818] shadow-xs'
+                    ? 'bg-[#E57A44] text-white dark:bg-[#93C572] dark:text-[#1A121A] shadow-xs'
                     : 'text-[var(--hw-ink-muted)]'
                 }`}
               >

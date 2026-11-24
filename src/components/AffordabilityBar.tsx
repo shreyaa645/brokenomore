@@ -121,7 +121,7 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
           type="submit"
           disabled={isLoading}
           aria-label="Check affordability"
-          className="h-11 px-4 rounded-xl glass-btn-amber disabled:opacity-60 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+          className="h-11 px-4 rounded-full glass-btn-amber disabled:opacity-60 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
         >
           {isLoading ? (
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
