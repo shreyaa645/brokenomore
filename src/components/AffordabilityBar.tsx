@@ -92,13 +92,15 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
   return (
     <section
       aria-label="What-If Affordability Simulator"
-      className="hw-module p-5 space-y-3"
+      className="hw-module p-4 sm:p-5 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="font-display text-xs font-bold text-[var(--hw-ink)]">
+        <p className="font-display text-[15px] font-bold text-[var(--hw-ink)] whitespace-nowrap truncate min-w-0">
           What-If Affordability Check
         </p>
-        <span className="font-mono text-[10px] text-[var(--hw-ink-muted)]">Live Card Math</span>
+        <span className="font-mono text-[10px] text-[var(--hw-ink-muted)] whitespace-nowrap shrink-0">
+          Live Card Math
+        </span>
       </div>
 
       <form onSubmit={handleSubmit} className="flex items-center gap-2">
@@ -115,13 +117,13 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
           }}
           placeholder="Can I afford ₹3,500 concert tickets?"
           disabled={isLoading}
-          className="flex-1 h-11 px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-xs text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] focus:outline-none focus:border-[var(--hw-amber)] transition-colors"
+          className="min-w-0 flex-1 h-11 px-3 sm:px-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-xs text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] focus:outline-none focus:border-[var(--hw-amber)] transition-colors"
         />
         <button
           type="submit"
           disabled={isLoading}
           aria-label="Check affordability"
-          className="h-11 px-4 rounded-full glass-btn-amber disabled:opacity-60 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+          className="h-11 px-3.5 sm:px-4 rounded-full glass-btn-amber disabled:opacity-60 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
         >
           {isLoading ? (
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />

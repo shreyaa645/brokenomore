@@ -172,10 +172,10 @@ export function OnboardingWizardModal({
       aria-labelledby="onboarding-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden transition-colors duration-300">
+      <div className="w-full max-w-[430px] bg-[var(--hw-surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--hw-border)] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden transition-colors duration-300">
         {/* Top Header */}
-        <div className="px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
-          <div>
+        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
+          <div className="min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--hw-amber-text)]">
               BrokeNoMore Setup · Step 0{step} / 03
             </p>
@@ -191,7 +191,7 @@ export function OnboardingWizardModal({
               type="button"
               onClick={onClose}
               aria-label="Close setup wizard"
-              className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
+              className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -199,7 +199,7 @@ export function OnboardingWizardModal({
         </div>
 
         {/* Stepper Bar */}
-        <div className="px-5 pt-3 shrink-0">
+        <div className="px-4 sm:px-5 pt-3 shrink-0">
           <div className="grid grid-cols-3 gap-1.5">
             {[1, 2, 3].map((s) => (
               <div
@@ -213,7 +213,7 @@ export function OnboardingWizardModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {error && (
             <div
               role="alert"
@@ -484,7 +484,7 @@ export function OnboardingWizardModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-4 border-t border-[var(--hw-border)] bg-[var(--hw-surface)] space-y-2.5 shrink-0">
+        <div className="px-4 sm:px-5 pt-3.5 pb-8 sm:pb-5 border-t border-[var(--hw-border)] bg-[var(--hw-surface)] space-y-2.5 shrink-0">
           <div className="flex items-center gap-2">
             {step > 1 && (
               <button

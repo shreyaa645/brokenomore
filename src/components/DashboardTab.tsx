@@ -98,12 +98,12 @@ export function DashboardTab({
   const StatusIcon = statusConfig.Icon;
 
   return (
-    <div className="px-5 py-5 space-y-6">
+    <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-5 sm:space-y-6">
       {/* Zone 1: Hero Remaining Salary Porcelain / Aubergine Module */}
       <ScrollReveal>
         <section
           aria-labelledby="remaining-salary-heading"
-          className="hw-module p-5 space-y-4"
+          className="hw-module p-4 sm:p-5 space-y-4"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -234,20 +234,20 @@ export function DashboardTab({
       {/* Zone 3: Specular Glass Quick Actions + What-If Affordability */}
       <ScrollReveal delayMs={70}>
         <section aria-label="Smart import shortcuts" className="space-y-4">
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             <button
               type="button"
               onClick={onOpenStatementImport}
-              className="h-[58px] px-2.5 sm:px-3.5 rounded-full glass-btn text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer"
+              className="h-[54px] sm:h-[58px] px-2.5 sm:px-3.5 rounded-full glass-btn text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] flex items-center justify-center text-[var(--hw-sage)] shrink-0">
+              <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] flex items-center justify-center text-[var(--hw-sage)] shrink-0">
                 <FileSpreadsheet className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[11.5px] sm:text-xs font-semibold text-[var(--hw-ink)] truncate">
+                <span className="block text-[11px] sm:text-xs font-semibold text-[var(--hw-ink)] truncate">
                   Import Statement
                 </span>
-                <span className="block text-[10px] text-[var(--hw-ink-muted)] truncate">
+                <span className="block text-[9.5px] sm:text-[10px] text-[var(--hw-ink-muted)] truncate">
                   CSV · PDF · +100 XP
                 </span>
               </span>
@@ -256,16 +256,16 @@ export function DashboardTab({
             <button
               type="button"
               onClick={onNavigateAiDrop}
-              className="h-[58px] px-2.5 sm:px-3.5 rounded-full glass-btn text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer"
+              className="h-[54px] sm:h-[58px] px-2.5 sm:px-3.5 rounded-full glass-btn text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
-              <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] flex items-center justify-center text-[#E57A44] dark:text-[#DCA134] shrink-0">
+              <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] flex items-center justify-center text-[#E57A44] dark:text-[#DCA134] shrink-0">
                 <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-[11.5px] sm:text-xs font-semibold text-[var(--hw-ink)] truncate">
+                <span className="block text-[11px] sm:text-xs font-semibold text-[var(--hw-ink)] truncate">
                   AI Quick Drop
                 </span>
-                <span className="block text-[10px] text-[var(--hw-ink-muted)] truncate">
+                <span className="block text-[9.5px] sm:text-[10px] text-[var(--hw-ink-muted)] truncate">
                   Text · Receipt · Paste
                 </span>
               </span>
@@ -278,11 +278,11 @@ export function DashboardTab({
 
       {/* Zone 4: Breathable Recent Transactions Feed */}
       <ScrollReveal delayMs={90}>
-        <section aria-labelledby="recent-tx-heading" className="hw-module p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-3">
+        <section aria-labelledby="recent-tx-heading" className="hw-module p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
             <h2
               id="recent-tx-heading"
-              className="font-display text-base font-bold text-[var(--hw-ink)]"
+              className="font-display text-[15px] font-bold text-[var(--hw-ink)] whitespace-nowrap truncate min-w-0"
             >
               This Month&rsquo;s Spends
             </h2>
@@ -290,12 +290,12 @@ export function DashboardTab({
             <div
               role="group"
               aria-label="Filter transactions"
-              className="inline-flex items-center p-1 rounded-full bg-[var(--hw-surface-alt)] border border-[var(--hw-border)]"
+              className="inline-flex items-center p-0.5 sm:p-1 rounded-full bg-[var(--hw-surface-alt)] border border-[var(--hw-border)] shrink-0"
             >
               <button
                 type="button"
                 onClick={() => setFilterMode('all')}
-                className={`px-3 min-h-[30px] text-[11px] font-semibold rounded-full transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 sm:px-3 min-h-[28px] text-[10.5px] sm:text-[11px] font-semibold rounded-full transition-all whitespace-nowrap cursor-pointer ${
                   filterMode === 'all'
                     ? 'bg-[var(--hw-surface)] text-[var(--hw-ink)] shadow-xs'
                     : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'
@@ -306,7 +306,7 @@ export function DashboardTab({
               <button
                 type="button"
                 onClick={() => setFilterMode('impulse')}
-                className={`px-3 min-h-[30px] text-[11px] font-semibold rounded-full transition-all whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 sm:px-3 min-h-[28px] text-[10.5px] sm:text-[11px] font-semibold rounded-full transition-all whitespace-nowrap cursor-pointer ${
                   filterMode === 'impulse'
                     ? 'bg-[#E57A44] text-white dark:bg-[#93C572] dark:text-[#1A121A] shadow-xs'
                     : 'text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)]'

@@ -456,8 +456,8 @@ export default function App() {
     isStatementModalOpen;
 
   return (
-    <div className="min-h-screen studio-canvas flex justify-center transition-colors duration-300">
-      <div className="w-full max-w-md min-h-screen studio-canvas sm:border-x sm:border-[var(--hw-border)] sm:shadow-[0_0_60px_rgba(42,27,40,0.06)] dark:sm:shadow-[0_0_70px_rgba(0,0,0,0.5)] flex flex-col relative overflow-x-clip transition-colors duration-300">
+    <div className="min-h-[100dvh] studio-canvas flex justify-center overflow-x-hidden transition-colors duration-300">
+      <div className="w-full max-w-[430px] mx-auto min-h-[100dvh] overflow-x-hidden relative studio-canvas sm:border-x sm:border-[var(--hw-border)] sm:shadow-[0_0_60px_rgba(42,27,40,0.06)] dark:sm:shadow-[0_0_70px_rgba(0,0,0,0.5)] flex flex-col [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] transition-colors duration-300">
         <OfflineIndicator />
 
         <div
@@ -475,7 +475,7 @@ export default function App() {
             onOpenSettings={() => setIsSettingsOpen(true)}
           />
 
-          <main className="flex-1 pb-28">
+          <main className="flex-1 pb-32 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {activeTab === 'dashboard' && (
               <DashboardTab
                 profile={state.profile}

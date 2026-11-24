@@ -66,10 +66,10 @@ export function CoverTransferModal({
       aria-labelledby="cover-modal-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl transition-colors duration-300">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)]">
-          <div>
-            <h2 id="cover-modal-title" className="font-display text-base font-bold text-[var(--hw-ink)]">
+      <div className="w-full max-w-[430px] bg-[var(--hw-surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--hw-border)] shadow-2xl max-h-[88dvh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] transition-colors duration-300">
+        <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[var(--hw-border)]">
+          <div className="min-w-0">
+            <h2 id="cover-modal-title" className="font-display text-base font-bold text-[var(--hw-ink)] truncate">
               Cover {destBalance.card.name}
             </h2>
             <p className="text-xs text-[var(--hw-ink-muted)] mt-0.5">
@@ -87,13 +87,13 @@ export function CoverTransferModal({
             type="button"
             onClick={onClose}
             aria-label="Close card transfer modal"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 pb-8 space-y-4">
           {error && (
             <div
               role="alert"

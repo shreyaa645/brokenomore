@@ -161,9 +161,9 @@ export function StatementImportModal({
       aria-labelledby="statement-modal-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden transition-colors duration-300">
-        <div className="px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
-          <div>
+      <div className="w-full max-w-[430px] bg-[var(--hw-surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--hw-border)] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden transition-colors duration-300">
+        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
+          <div className="min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--hw-sage)]">
               AI Statement Analyzer · +100 XP
             </p>
@@ -175,13 +175,13 @@ export function StatementImportModal({
             type="button"
             onClick={onClose}
             aria-label="Close statement importer"
-            className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-5 pb-8 overflow-y-auto flex-1 space-y-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {error && (
             <div
               role="alert"
@@ -383,11 +383,11 @@ export function StatementImportModal({
         </div>
 
         {drafts.length > 0 && !isParsing && (
-          <div className="px-5 py-4 border-t border-[var(--hw-border)] bg-[var(--hw-surface)] shrink-0">
+          <div className="px-4 sm:px-5 pt-3.5 pb-8 sm:pb-5 border-t border-[var(--hw-border)] bg-[var(--hw-surface)] shrink-0">
             <button
               type="button"
               onClick={handleConfirmAll}
-              className="w-full h-12 rounded-xl glass-btn-sage text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-12 rounded-full glass-btn-sage text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Check className="w-4 h-4" aria-hidden="true" />
               <span>

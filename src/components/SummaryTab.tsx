@@ -82,7 +82,7 @@ export function SummaryTab({
     });
 
     return (
-      <div className="px-5 py-5 space-y-5">
+      <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-5">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -271,9 +271,9 @@ export function SummaryTab({
   }
 
   return (
-    <div className="px-5 py-5 space-y-5">
+    <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-5">
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-lg font-bold text-[var(--hw-ink)]">
             Expense Summary
           </h1>
@@ -284,7 +284,7 @@ export function SummaryTab({
         <button
           type="button"
           onClick={onOpenRoastCard}
-          className="h-10 px-3.5 rounded-full glass-btn text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-full glass-btn text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
         >
           <Flame className="w-3.5 h-3.5 text-[var(--hw-orange)]" aria-hidden="true" />
           <span>Roast Card</span>
@@ -302,7 +302,7 @@ export function SummaryTab({
       <div
         role="group"
         aria-label="Analytics timeframe"
-        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-5 px-5"
+        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:-mx-5 sm:px-5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
       >
         {TIMEFRAMES.map((tf) => {
           const active = timeframe === tf.id;

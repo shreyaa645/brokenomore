@@ -89,11 +89,22 @@
     background-color: var(--hw-canvas);
     color: var(--hw-ink);
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
   }
 
   body {
     background-color: var(--hw-canvas);
     color: var(--hw-ink);
+    overflow-x: clip;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
     transition: background-color 300ms ease, color 300ms ease;
   }
 

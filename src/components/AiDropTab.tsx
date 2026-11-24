@@ -243,7 +243,7 @@ export function AiDropTab({
   const matchedManualCard = findMatchingCardForCategory(cards, manualCategory);
 
   return (
-    <div className="px-5 py-5 space-y-5">
+    <div className="px-4 sm:px-5 py-4 sm:py-5 space-y-5">
       {/* Bank Statement Auto-Importer Banner */}
       <button
         type="button"
@@ -264,7 +264,7 @@ export function AiDropTab({
       </button>
 
       {/* 1. AI Quick Drop + Quick Order / Email Invoice Paste */}
-      <section aria-labelledby="ai-quick-drop-heading" className="hw-module p-5">
+      <section aria-labelledby="ai-quick-drop-heading" className="hw-module p-4 sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h1

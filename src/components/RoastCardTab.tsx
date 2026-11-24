@@ -84,7 +84,7 @@ export function RoastCardTab({
   };
 
   return (
-    <div className="px-5 py-5 space-y-5">
+    <div className="px-4 sm:px-5 py-4 sm:py-5 pb-8 space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display text-lg font-bold text-[var(--hw-ink)]">
@@ -106,11 +106,11 @@ export function RoastCardTab({
         </div>
       )}
 
-      {/* 9:16 Braun Soft Hardware Story Card Preview */}
+      {/* 9:16 Milanese Studio Story Card Preview */}
       <article
         data-testid="roast-story-card"
         aria-label="Shareable Money Vibe Report Card"
-        className="relative mx-auto w-full max-w-[348px] aspect-[9/16] rounded-[28px] studio-canvas border border-[var(--hw-border-strong)] shadow-lg overflow-hidden flex flex-col"
+        className="relative mx-auto w-full max-w-[332px] sm:max-w-[348px] aspect-[9/16] rounded-[28px] studio-canvas border border-[var(--hw-border-strong)] shadow-lg overflow-hidden flex flex-col"
       >
         {/* Top Hardware Plate */}
         <div className="bg-[var(--hw-surface)] border-b border-[var(--hw-border)] px-5 py-3.5 shrink-0">

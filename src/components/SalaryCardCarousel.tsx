@@ -103,11 +103,11 @@ export function SalaryCardCarousel({
 
   return (
     <div
-      className="space-y-4 -mx-5"
+      className="space-y-4 -mx-4 sm:-mx-5 overflow-x-clip"
       data-testid="salary-card-carousel"
       onKeyDown={handleKeyDown}
     >
-      {/* Centered 80% Focused Stage with Visible Left/Right Side-Peek Adjacent Cards */}
+      {/* Centered 84% Focused Stage with Visible Left/Right Side-Peek Adjacent Cards */}
       <div
         className="relative overflow-visible touch-pan-y select-none py-1"
         onPointerDown={handlePointerDown}
@@ -118,15 +118,15 @@ export function SalaryCardCarousel({
           if (isDragging) finishSwipe();
         }}
       >
-        <div className="w-[80%] max-w-[320px] mx-auto overflow-visible">
+        <div className="w-[84%] max-w-[310px] mx-auto overflow-visible">
           <div
-            className={`flex gap-3.5 ${
+            className={`flex gap-3 ${
               isDragging
                 ? 'transition-none cursor-grabbing'
                 : 'transition-transform duration-[480ms] ease-[cubic-bezier(0.175,0.885,0.32,1.275)] cursor-grab'
             }`}
             style={{
-              transform: `translate3d(calc(-${safeIndex * 100}% - ${safeIndex * 14}px + ${dragOffsetPx}px), 0, 0)`,
+              transform: `translate3d(calc(-${safeIndex * 100}% - ${safeIndex * 12}px + ${dragOffsetPx}px), 0, 0)`,
             }}
           >
             {cardBalances.map((cb, idx) => {
@@ -151,17 +151,17 @@ export function SalaryCardCarousel({
                       goTo(idx);
                     }
                   }}
-                  className={`w-full shrink-0 p-5 flex flex-col justify-between gap-4 active:scale-[0.97] ${
+                  className={`w-full shrink-0 px-4 py-4 flex flex-col justify-between gap-3.5 active:scale-[0.97] ${
                     isActive
                       ? 'studio-envelope-card opacity-100 scale-100 z-10'
                       : 'studio-envelope-peek opacity-65 hover:opacity-85 scale-[0.93] cursor-pointer'
                   }`}
                 >
                   {/* Top Row: Category Icon + Card Name + CARD XX OF XX Serial Tag */}
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+                        className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 border ${
                           isActive
                             ? 'bg-white/45 dark:bg-white/8 border-white/60 dark:border-white/12 text-[#1F141E] dark:text-[#F7F3EF]'
                             : 'bg-[var(--hw-surface-alt)] border-[var(--hw-border)] text-[var(--hw-ink)]'
@@ -171,7 +171,7 @@ export function SalaryCardCarousel({
                       </div>
                       <div className="min-w-0">
                         <p
-                          className={`text-[10px] font-semibold uppercase tracking-wider ${
+                          className={`text-[10px] font-semibold uppercase tracking-wider truncate ${
                             isActive
                               ? 'text-[#2A1B28]/70 dark:text-[#A3A79C]'
                               : 'text-[var(--hw-ink-muted)]'
@@ -180,7 +180,7 @@ export function SalaryCardCarousel({
                           Salary Card
                         </p>
                         <h3
-                          className={`font-display text-[15px] font-bold leading-snug ${
+                          className={`font-display text-[14px] sm:text-[15px] font-bold leading-snug truncate ${
                             isActive
                               ? 'text-[#1F141E] dark:text-[#F7F3EF]'
                               : 'text-[var(--hw-ink)]'
@@ -193,7 +193,7 @@ export function SalaryCardCarousel({
 
                     <span
                       data-testid={isActive ? 'active-card-serial' : undefined}
-                      className={`font-mono text-[9.5px] font-semibold tracking-wider px-2 py-1 rounded-full whitespace-nowrap shrink-0 tabular-nums border ${
+                      className={`font-mono text-[9px] sm:text-[9.5px] font-semibold tracking-wider px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 tabular-nums border ${
                         isActive
                           ? 'bg-white/45 dark:bg-[#342432] border-white/60 dark:border-[#4A3748] text-[#2A1B28] dark:text-[#A3A79C]'
                           : 'bg-[var(--hw-surface-alt)] border-[var(--hw-border)] text-[var(--hw-ink-muted)]'
@@ -204,20 +204,20 @@ export function SalaryCardCarousel({
                   </div>
 
                   {/* Middle Side-by-Side Split: Remaining Balance Left + Specular 3D Glass Pay Pill Right */}
-                  <div className="flex items-end justify-between gap-3 pt-1">
+                  <div className="flex items-end justify-between gap-2.5 pt-0.5">
                     <div className="min-w-0">
                       <p
-                        className={`text-[11px] font-medium ${
+                        className={`text-[11px] font-medium truncate ${
                           isActive
                             ? 'text-[#2A1B28]/75 dark:text-[#A3A79C]'
                             : 'text-[var(--hw-ink-muted)]'
                         }`}
                       >
-                        Remaining Envelope Balance
+                        Remaining Balance
                       </p>
                       <AnimatedINR
                         value={cb.remaining}
-                        className={`block mt-1 font-display text-[30px] leading-none font-bold tracking-tight ${
+                        className={`block mt-1 font-display text-[26px] sm:text-[30px] leading-none font-bold tracking-tight whitespace-nowrap ${
                           cb.remaining < 0 || cb.status === 'danger'
                             ? 'text-[#B53420] dark:text-[#E57A44]'
                             : isActive
@@ -235,15 +235,15 @@ export function SalaryCardCarousel({
                         onOpenScanPayForCard(cb.card.id);
                       }}
                       aria-label={`Pay from ${cb.card.name}`}
-                      className="h-11 px-4 rounded-full glass-btn-specular text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      className="h-10 sm:h-11 px-3.5 sm:px-4 rounded-full glass-btn-specular text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                      <QrCode className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>Pay</span>
                     </button>
                   </div>
 
                   {/* Sequential LED Fuel Gauge + Compact Spent/Top-Up Footer */}
-                  <div className="space-y-3 pt-0.5">
+                  <div className="space-y-2.5 pt-0.5">
                     <SegmentedDotBar
                       percent={cb.percentUsed}
                       segments={18}
@@ -254,7 +254,7 @@ export function SalaryCardCarousel({
 
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`font-mono text-[11px] font-medium tabular-nums ${
+                        className={`font-mono text-[10.5px] sm:text-[11px] font-medium tabular-nums truncate ${
                           isActive
                             ? 'text-[#2A1B28]/78 dark:text-[#A3A79C]'
                             : 'text-[var(--hw-ink-muted)]'
@@ -271,9 +271,9 @@ export function SalaryCardCarousel({
                             e.stopPropagation();
                             onOpenCoverTransfer(cb.card.id);
                           }}
-                          className="h-8 px-3 rounded-full bg-[#E56B2D] text-white dark:bg-[#E57A44]/20 dark:border dark:border-[#E57A44]/60 dark:text-[#F7F3EF] text-[11px] font-semibold inline-flex items-center gap-1 shadow-sm hover:scale-[1.03] active:scale-[0.96] transition-all duration-300 ease-out cursor-pointer whitespace-nowrap shrink-0"
+                          className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-[#E56B2D] text-white dark:bg-[#E57A44]/20 dark:border dark:border-[#E57A44]/60 dark:text-[#F7F3EF] text-[10.5px] sm:text-[11px] font-semibold inline-flex items-center gap-1 shadow-sm hover:scale-[1.03] active:scale-[0.96] transition-all duration-300 ease-out cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          <ArrowRightLeft className="w-3 h-3" aria-hidden="true" />
+                          <ArrowRightLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>Cover</span>
                         </button>
                       ) : (
@@ -284,9 +284,9 @@ export function SalaryCardCarousel({
                             e.stopPropagation();
                             onOpenCoverTransfer(cb.card.id);
                           }}
-                          className="h-8 px-3 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                          className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full glass-btn text-[10.5px] sm:text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                         >
-                          <Plus className="w-3 h-3" aria-hidden="true" />
+                          <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>Top up</span>
                         </button>
                       )}

@@ -75,9 +75,9 @@ export function SettingsModal({
       aria-modal="true"
       aria-labelledby="settings-title"
     >
-      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[90vh] overflow-y-auto transition-colors duration-300">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)]">
-          <div>
+      <div className="w-full max-w-[430px] bg-[var(--hw-surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--hw-border)] shadow-2xl max-h-[88dvh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] transition-colors duration-300">
+        <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[var(--hw-border)]">
+          <div className="min-w-0">
             <h2 id="settings-title" className="font-display text-lg font-bold text-[var(--hw-ink)]">
               BrokeNoMore Settings
             </h2>
@@ -92,13 +92,13 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] hover:text-[var(--hw-ink)] transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] hover:text-[var(--hw-ink)] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4">
           {error && (
             <p
               role="alert"
@@ -169,7 +169,7 @@ export function SettingsModal({
           </button>
         </form>
 
-        <div className="px-5 pb-6 pt-4 border-t border-[var(--hw-border)] space-y-2.5">
+        <div className="px-4 sm:px-5 pb-8 pt-4 border-t border-[var(--hw-border)] space-y-2.5">
           <p className="text-xs font-semibold text-[var(--hw-ink-muted)]">Salary Cards, Rollover &amp; App</p>
 
           <button

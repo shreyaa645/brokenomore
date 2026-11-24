@@ -323,10 +323,10 @@ export function ScanPayModal({
       aria-labelledby="scan-pay-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[3px] p-0 sm:p-4"
     >
-      <div className="w-full max-w-md bg-[var(--hw-surface)] rounded-t-[28px] sm:rounded-[28px] border border-[var(--hw-border)] shadow-2xl max-h-[92vh] flex flex-col overflow-hidden transition-colors duration-300">
+      <div className="w-full max-w-[430px] bg-[var(--hw-surface)] rounded-t-3xl sm:rounded-3xl border border-[var(--hw-border)] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden transition-colors duration-300">
         {/* Header */}
-        <div className="px-5 pt-5 pb-3.5 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
-          <div>
+        <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[var(--hw-border)] flex items-start justify-between gap-3 shrink-0">
+          <div className="min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--hw-amber-text)]">
               Global UPI Auto-Router · +20 XP
             </p>
@@ -341,7 +341,7 @@ export function ScanPayModal({
               onClose();
             }}
             aria-label="Close Scan and Pay"
-            className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer"
+            className="min-h-[40px] min-w-[40px] -mr-1.5 -mt-0.5 flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -349,7 +349,7 @@ export function ScanPayModal({
 
         <div id={`${scannerDomId}-file`} className="hidden" />
 
-        <div className="p-5 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-5 pb-8 overflow-y-auto flex-1 space-y-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {error && (
             <div
               role="alert"
