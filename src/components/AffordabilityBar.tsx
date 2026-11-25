@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Loader2,
+  Snowflake,
   Sparkles,
   X,
   XCircle,
@@ -11,15 +13,25 @@ import {
 import type {
   AffordabilityCheckResult,
   BudgetStats,
+  CoolOffItem,
   SalaryCardBalance,
   UserProfile,
 } from '../types';
 import { checkAffordabilityWithAi, GeminiServiceError } from '../services/geminiService';
+import { extractAmountFromQuery, formatINR } from '../utils/finance';
+import { liquidTapProps } from '../utils/liquidGlass';
 
 interface AffordabilityBarProps {
   profile: UserProfile;
   cardBalances: SalaryCardBalance[];
   stats: BudgetStats;
+  coolOffItems: CoolOffItem[];
+  onFreezeImpulse: (
+    query: string,
+    verdict: 'Yes' | 'Tight' | 'No',
+    recommendedCardName: string
+  ) => void;
+  onResolveCoolOff: (id: string, skipped: boolean) => void;
 }
 
 const SAMPLE_QUESTIONS = [
@@ -27,11 +39,35 @@ const SAMPLE_QUESTIONS = [
   'Can I buy ₹1,800 sneakers without breaking savings?',
 ];
 
-export function AffordabilityBar({ profile, cardBalances, stats }: AffordabilityBarProps) {
+function formatCountdown(expiresAtIso: string, nowMs: number): string {
+  const diffMs = new Date(expiresAtIso).getTime() - nowMs;
+  if (Number.isNaN(diffMs) || diffMs <= 0) return '24h ready';
+  const totalMins = Math.ceil(diffMs / 60000);
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hours > 0 ? `${hours}h ${mins}m left` : `${mins}m left`;
+}
+
+export function AffordabilityBar({
+  profile,
+  cardBalances,
+  stats,
+  coolOffItems,
+  onFreezeImpulse,
+  onResolveCoolOff,
+}: AffordabilityBarProps) {
   const [query, setQuery] = useState('');
+  const [checkedQuery, setCheckedQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AffordabilityCheckResult | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (coolOffItems.length === 0) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [coolOffItems.length]);
 
   const runCheck = async (textToRun: string) => {
     const cleaned = textToRun.trim();
@@ -40,6 +76,7 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
       return;
     }
     setError(null);
+    setCheckedQuery(cleaned);
     setIsLoading(true);
     try {
       const verdict = await checkAffordabilityWithAi({
@@ -89,6 +126,11 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
 
   const VerdictIcon = verdictStyle.Icon;
 
+  const queriedAmount = extractAmountFromQuery(checkedQuery || query) ?? 0;
+  const showFreezeOffer =
+    Boolean(result) &&
+    (result!.verdict === 'Tight' || result!.verdict === 'No' || queriedAmount > 1500);
+
   return (
     <section
       aria-label="What-If Affordability Simulator"
@@ -123,6 +165,7 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
           type="submit"
           disabled={isLoading}
           aria-label="Check affordability"
+          {...liquidTapProps(10)}
           className="h-11 px-3.5 sm:px-4 rounded-full glass-btn-amber disabled:opacity-60 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
         >
           {isLoading ? (
@@ -164,7 +207,7 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
 
       {result && (
         <div
-          className={`rounded-2xl border p-3.5 space-y-1.5 ${verdictStyle.bg} ${verdictStyle.border}`}
+          className={`rounded-2xl border p-3.5 space-y-2 ${verdictStyle.bg} ${verdictStyle.border}`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className={`inline-flex items-center gap-1.5 text-xs font-bold ${verdictStyle.text}`}>
@@ -183,10 +226,96 @@ export function AffordabilityBar({ profile, cardBalances, stats }: Affordability
             </button>
           </div>
           <p className="text-xs text-[var(--hw-ink)] leading-relaxed">{result.explanation}</p>
-          <p className="text-[11px] text-[var(--hw-ink-muted)] pt-1">
+          <p className="text-[11px] text-[var(--hw-ink-muted)]">
             Best card: <strong className="text-[var(--hw-ink)]">{result.recommendedCardName}</strong> ·{' '}
             {result.impactSummary}
           </p>
+
+          {showFreezeOffer && (
+            <button
+              type="button"
+              data-testid="freeze-24h-btn"
+              onClick={() => {
+                onFreezeImpulse(
+                  checkedQuery || query,
+                  result.verdict,
+                  result.recommendedCardName
+                );
+                setResult(null);
+                setQuery('');
+              }}
+              {...liquidTapProps(12)}
+              className="w-full h-10 px-3.5 rounded-full glass-btn-dark text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer mt-1"
+            >
+              <Snowflake className="w-3.5 h-3.5 text-[#93C572] dark:text-[#58784C] shrink-0" aria-hidden="true" />
+              <span>Freeze for 24h (+50 XP if skipped)</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 24-Hour Impulse Cool-Off Vault */}
+      {coolOffItems.length > 0 && (
+        <div
+          data-testid="cooloff-vault"
+          className="pt-3 border-t border-[var(--hw-border)] space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[var(--hw-ink)] inline-flex items-center gap-1.5">
+              <Snowflake className="w-3.5 h-3.5 text-[var(--hw-sage)]" aria-hidden="true" />
+              <span>Cooling Off ({coolOffItems.length})</span>
+            </p>
+            <span className="font-mono text-[10px] text-[var(--hw-sage)] font-semibold">
+              +50 XP per skip
+            </span>
+          </div>
+
+          <ul className="space-y-2">
+            {coolOffItems.map((item) => (
+              <li
+                key={item.id}
+                data-testid="cooloff-item"
+                className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] px-3 py-2.5 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--hw-ink)] truncate">
+                      {item.title}
+                    </p>
+                    <p className="font-mono text-[10.5px] text-[var(--hw-ink-muted)] inline-flex items-center gap-1 mt-0.5 tabular-nums">
+                      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>{formatCountdown(item.expiresAt, nowMs)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{item.recommendedCardName}</span>
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-[var(--hw-ink)] tabular-nums shrink-0">
+                    {formatINR(item.amount)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="cooloff-resist-btn"
+                    onClick={() => onResolveCoolOff(item.id, true)}
+                    {...liquidTapProps(12)}
+                    className="flex-1 h-9 px-3 rounded-full glass-btn-sage text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Skipped! +50 XP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onResolveCoolOff(item.id, false)}
+                    className="h-9 px-3 rounded-full glass-btn text-[11px] font-medium text-[var(--hw-ink-muted)] cursor-pointer whitespace-nowrap"
+                  >
+                    Bought it
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

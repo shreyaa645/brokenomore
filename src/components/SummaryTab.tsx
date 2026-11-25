@@ -8,6 +8,7 @@ import {
 import type {
   AnalyticsTimeframe,
   BudgetStats,
+  CoolOffItem,
   SalaryCard,
   SalaryCardBalance,
   Transaction,
@@ -28,6 +29,13 @@ interface SummaryTabProps {
   cardBalances: SalaryCardBalance[];
   transactions: Transaction[];
   currentMonthStats: BudgetStats;
+  coolOffItems: CoolOffItem[];
+  onFreezeImpulse: (
+    query: string,
+    verdict: 'Yes' | 'Tight' | 'No',
+    recommendedCardName: string
+  ) => void;
+  onResolveCoolOff: (id: string, skipped: boolean) => void;
   onOpenRoastCard: () => void;
 }
 
@@ -45,6 +53,9 @@ export function SummaryTab({
   cardBalances,
   transactions,
   currentMonthStats,
+  coolOffItems,
+  onFreezeImpulse,
+  onResolveCoolOff,
   onOpenRoastCard,
 }: SummaryTabProps) {
   const [timeframe, setTimeframe] = useState<AnalyticsTimeframe>('this-month');
@@ -296,6 +307,9 @@ export function SummaryTab({
         profile={profile}
         cardBalances={cardBalances}
         stats={currentMonthStats}
+        coolOffItems={coolOffItems}
+        onFreezeImpulse={onFreezeImpulse}
+        onResolveCoolOff={onResolveCoolOff}
       />
 
       {/* Timeframe Filter Pills */}

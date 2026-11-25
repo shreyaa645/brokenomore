@@ -9,6 +9,7 @@ import {
   Loader2,
   QrCode,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -25,6 +26,7 @@ import {
   resolveAutoCardRoute,
 } from '../utils/upi';
 import { formatINR } from '../utils/finance';
+import { liquidTapProps } from '../utils/liquidGlass';
 import { classifyMerchantWithAi, GeminiServiceError } from '../services/geminiService';
 import { MechanicalNeedImpulseToggle } from './HardwarePrimitives';
 
@@ -42,6 +44,7 @@ interface ScanPayModalProps {
     cardId: string;
     vpa: string;
     isImpulse: boolean;
+    splitOwed?: number;
   }) => void;
 }
 
@@ -82,6 +85,8 @@ export function ScanPayModal({
   const [isClassifying, setIsClassifying] = useState(false);
   const [amountInput, setAmountInput] = useState('');
   const [isImpulse, setIsImpulse] = useState(false);
+  const [isSplitBill, setIsSplitBill] = useState(false);
+  const [splitOwedInput, setSplitOwedInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [launchedReceipt, setLaunchedReceipt] = useState<{
@@ -89,6 +94,7 @@ export function ScanPayModal({
     qrDataUrl: string;
     payeeName: string;
     amount: number;
+    splitOwed?: number;
     cardName: string;
   } | null>(null);
 
@@ -266,6 +272,18 @@ export function ScanPayModal({
     const targetCard = cards.find((c) => c.id === selectedCardId) ?? cards[0];
     if (!targetCard) return;
 
+    let netShare = amountNum;
+    let splitOwed: number | undefined;
+    if (isSplitBill) {
+      const owedNum = Math.round(Number(splitOwedInput));
+      if (!Number.isFinite(owedNum) || owedNum <= 0 || owedNum >= amountNum) {
+        setError(`Owed Back ₹ must be between ₹1 and ${formatINR(amountNum - 1)}.`);
+        return;
+      }
+      netShare = amountNum - owedNum;
+      splitOwed = owedNum;
+    }
+
     const upiLink = buildUpiDeepLink({
       vpa: parsedQr.vpa,
       payeeName: parsedQr.payeeName,
@@ -275,11 +293,12 @@ export function ScanPayModal({
 
     onCompletePayment({
       title: parsedQr.payeeName,
-      amount: amountNum,
+      amount: netShare,
       category: resolvedCategory,
       cardId: targetCard.id,
       vpa: parsedQr.vpa,
       isImpulse,
+      ...(splitOwed ? { splitOwed } : {}),
     });
 
     let qrDataUrl = '';
@@ -297,7 +316,8 @@ export function ScanPayModal({
       upiLink,
       qrDataUrl,
       payeeName: parsedQr.payeeName,
-      amount: amountNum,
+      amount: netShare,
+      splitOwed,
       cardName: targetCard.name,
     });
 
@@ -314,6 +334,8 @@ export function ScanPayModal({
     setError(null);
     setRouteReason('');
     setIsImpulse(false);
+    setIsSplitBill(false);
+    setSplitOwedInput('');
   };
 
   return (
@@ -368,7 +390,10 @@ export function ScanPayModal({
                   Deducted {formatINR(launchedReceipt.amount)} from {launchedReceipt.cardName}
                 </p>
                 <p className="text-xs text-[var(--hw-sage)]">
-                  Payee: {launchedReceipt.payeeName} · VPA saved for instant 0ms routing next time
+                  Payee: {launchedReceipt.payeeName}
+                  {launchedReceipt.splitOwed
+                    ? ` · ${formatINR(launchedReceipt.splitOwed)} added to Udhaar Owed`
+                    : ' · VPA saved for instant 0ms routing next time'}
                 </p>
               </div>
 
@@ -530,6 +555,7 @@ export function ScanPayModal({
                   <button
                     type="button"
                     onClick={() => void handleDecodeUpiString(rawInput)}
+                    {...liquidTapProps(12)}
                     className="w-full h-12 rounded-full glass-btn-amber text-sm font-semibold cursor-pointer"
                   >
                     Auto-Route &amp; Continue
@@ -660,12 +686,96 @@ export function ScanPayModal({
                 <MechanicalNeedImpulseToggle isImpulse={isImpulse} onChange={setIsImpulse} />
               </div>
 
+              {/* Split Bill / Udhaar Option */}
+              <div className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-3.5 space-y-2.5">
+                <label className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--hw-ink)] cursor-pointer">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[var(--hw-sage)]" aria-hidden="true" />
+                    <span>Split Bill with Friends (Udhaar)</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    data-testid="scan-pay-split-toggle"
+                    checked={isSplitBill}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsSplitBill(checked);
+                      const total = Math.round(Number(amountInput)) || 0;
+                      if (checked && total > 1 && !splitOwedInput) {
+                        setSplitOwedInput(String(Math.round(total / 2)));
+                      }
+                    }}
+                    className="w-4 h-4 accent-[#E57A44] dark:accent-[#93C572]"
+                  />
+                </label>
+
+                {isSplitBill && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        data-testid="scan-pay-split-owed"
+                        value={splitOwedInput}
+                        onChange={(e) => {
+                          setSplitOwedInput(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        placeholder="Owed Back ₹"
+                        aria-label="Owed Back amount in INR"
+                        className="flex-1 h-10 px-3 rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] font-mono text-xs tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const total = Math.round(Number(amountInput)) || 0;
+                          if (total > 1) setSplitOwedInput(String(Math.round(total / 2)));
+                        }}
+                        className="h-10 px-3 rounded-full glass-btn text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        50/50
+                      </button>
+                    </div>
+                    <p className="font-mono text-[10.5px] text-[var(--hw-ink-muted)] tabular-nums">
+                      Card deducts your share:{' '}
+                      <strong className="text-[var(--hw-ink)]">
+                        {formatINR(
+                          Math.max(
+                            0,
+                            (Math.round(Number(amountInput)) || 0) -
+                              (Math.round(Number(splitOwedInput)) || 0)
+                          )
+                        )}
+                      </strong>{' '}
+                      · Udhaar tracked:{' '}
+                      <strong className="text-[var(--hw-sage)]">
+                        {formatINR(Math.max(0, Math.round(Number(splitOwedInput)) || 0))}
+                      </strong>
+                    </p>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="submit"
                 disabled={isClassifying}
+                {...liquidTapProps(14)}
                 className="w-full h-12 rounded-full glass-btn-amber disabled:opacity-60 text-sm font-semibold cursor-pointer"
               >
-                Pay &amp; Deduct {amountInput ? formatINR(Number(amountInput) || 0) : ''} (+20 XP)
+                Pay &amp; Deduct{' '}
+                {amountInput
+                  ? formatINR(
+                      isSplitBill
+                        ? Math.max(
+                            0,
+                            (Math.round(Number(amountInput)) || 0) -
+                              (Math.round(Number(splitOwedInput)) || 0)
+                          )
+                        : Number(amountInput) || 0
+                    )
+                  : ''}{' '}
+                (+20 XP)
               </button>
             </form>
           )}

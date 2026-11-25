@@ -10,9 +10,12 @@ import type {
   TransactionSource,
 } from './types';
 import {
+  applyTransactionSplit,
   applyXpGain,
   calculateBudgetStats,
   calculateCardBalances,
+  createBackupExportPayload,
+  createCoolOffItem,
   createId,
   createRichMultiMonthDemoState,
   formatINR,
@@ -21,6 +24,7 @@ import {
   getLevelInfo,
   simulatePaydayRollover,
   transferBetweenCards,
+  validateBackupPayload,
 } from './utils/finance';
 import { findMatchingCardForCategory } from './utils/upi';
 import { loadAppState, saveAppState } from './utils/storage';
@@ -110,14 +114,26 @@ export default function App() {
     void loadSharedPayload();
   }, []);
 
-  const showToast = (title: string, detail?: string) => {
+  const showToast = (
+    title: string,
+    detail?: string,
+    options?: { undoLabel?: string; onUndo?: () => void; durationMs?: number }
+  ) => {
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast({ id: createId('toast'), title, detail });
+    const durationMs = options?.durationMs ?? (options?.onUndo ? 5000 : 4400);
+    setToast({
+      id: createId('toast'),
+      title,
+      detail,
+      undoLabel: options?.undoLabel,
+      onUndo: options?.onUndo,
+      durationMs,
+    });
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, 4400);
+    }, durationMs);
   };
 
   useEffect(() => {
@@ -177,6 +193,9 @@ export default function App() {
         source,
         cardId: targetCard?.id,
         vpa: item.vpa,
+        ...(item.splitOwed && item.splitOwed > 0
+          ? { splitOwed: Math.round(item.splitOwed), splitSettled: false }
+          : {}),
       };
     });
 
@@ -253,18 +272,129 @@ export default function App() {
     cardId: string;
     vpa: string;
     isImpulse: boolean;
+    splitOwed?: number;
   }) => {
     handleAddParsedTransactions([payload], 'upi-scan-pay');
   };
 
   const handleDeleteTransaction = (id: string) => {
     const target = state.transactions.find((t) => t.id === id);
+    if (!target) return;
+    const prevSnapshot = state;
     setState((prev) => ({
       ...prev,
       transactions: prev.transactions.filter((t) => t.id !== id),
     }));
-    if (target) {
-      showToast(`Removed ${target.title}`, `${formatINR(target.amount)} restored to your Salary Card.`);
+    showToast(
+      `Removed ${target.title}`,
+      `${formatINR(target.amount)} restored to your Salary Card.`,
+      {
+        undoLabel: 'Undo',
+        durationMs: 5000,
+        onUndo: () => {
+          setState(prevSnapshot);
+          showToast(`Restored ${target.title}`, 'Your previous balance is back.');
+        },
+      }
+    );
+  };
+
+  const handleToggleTransactionImpulse = (id: string) => {
+    const target = state.transactions.find((t) => t.id === id);
+    if (!target) return;
+    const nextImpulse = !target.isImpulse;
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) =>
+        t.id === id ? { ...t, isImpulse: nextImpulse } : t
+      ),
+    }));
+    showToast(
+      `Marked "${target.title}" as ${nextImpulse ? 'Impulse' : 'Need'}`,
+      nextImpulse ? 'Added to your Impulse filter & Roast insights.' : 'Moved out of impulse spends.'
+    );
+  };
+
+  const handleUpdateTransactionSplit = (id: string, owedAmount: number) => {
+    const target = state.transactions.find((t) => t.id === id);
+    if (!target) return;
+    const res = applyTransactionSplit(target, owedAmount);
+    if (!res.ok || !res.transaction) {
+      showToast('Split failed', res.error);
+      return;
+    }
+    const updatedTx = res.transaction;
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((t) => (t.id === id ? updatedTx : t)),
+    }));
+    if (owedAmount === 0) {
+      showToast(`Removed split on ${target.title}`, `Full ${formatINR(updatedTx.amount)} charged to your card.`);
+    } else {
+      showToast(
+        `Split saved · Udhaar ${formatINR(owedAmount)}`,
+        `Only your ${formatINR(updatedTx.amount)} share counts against your card.`
+      );
+    }
+  };
+
+  const handleSettleUdhaar = (id: string) => {
+    const target = state.transactions.find((t) => t.id === id && (t.splitOwed ?? 0) > 0 && !t.splitSettled);
+    if (!target) return;
+    const xpResult = applyXpGain(state.profile, 15);
+    setState((prev) => ({
+      ...prev,
+      profile: xpResult.profile,
+      transactions: prev.transactions.map((t) =>
+        t.id === id ? { ...t, splitSettled: true } : t
+      ),
+    }));
+    showToast(
+      `Udhaar settled (${formatINR(target.splitOwed ?? 0)}) · +15 XP`,
+      xpResult.leveledUp
+        ? `Level Up! You are now a ${xpResult.newTitle}.`
+        : `${target.title} marked paid back.`
+    );
+  };
+
+  const handleFreezeImpulse = (
+    query: string,
+    verdict: 'Yes' | 'Tight' | 'No',
+    recommendedCardName: string
+  ) => {
+    const item = createCoolOffItem(query, verdict, recommendedCardName);
+    setState((prev) => ({
+      ...prev,
+      coolOffItems: [item, ...prev.coolOffItems],
+    }));
+    showToast(
+      `Frozen for 24h: ${item.title}`,
+      `Resist spending ${formatINR(item.amount)} and tap "Skipped!" to claim +50 XP.`
+    );
+  };
+
+  const handleResolveCoolOff = (id: string, skipped: boolean) => {
+    const item = state.coolOffItems.find((c) => c.id === id);
+    if (!item) return;
+    if (skipped) {
+      const xpResult = applyXpGain(state.profile, 50);
+      setState((prev) => ({
+        ...prev,
+        profile: xpResult.profile,
+        coolOffItems: prev.coolOffItems.filter((c) => c.id !== id),
+      }));
+      showToast(
+        `Impulse resisted! Saved ${formatINR(item.amount)} · +50 XP`,
+        xpResult.leveledUp
+          ? `Level Up! You are now a ${xpResult.newTitle}.`
+          : `${item.title} cleared from your 24h Cool-Off Vault.`
+      );
+    } else {
+      setState((prev) => ({
+        ...prev,
+        coolOffItems: prev.coolOffItems.filter((c) => c.id !== id),
+      }));
+      showToast(`Removed ${item.title} from Cool-Off`, 'Log it via Scan & Pay or AI Drop if you bought it.');
     }
   };
 
@@ -295,6 +425,7 @@ export default function App() {
       );
       return;
     }
+    const prevSnapshot = state;
     setState((prev) => ({
       ...prev,
       profile: res.profile,
@@ -303,7 +434,15 @@ export default function App() {
       `Payday Rollover! Swept ${formatINR(res.sweptAmount)} · +300 XP`,
       res.leveledUp
         ? `Level Up! You are now a ${res.newTitle}.`
-        : `Savings Vault is now ${formatINR(res.profile.savingsVault)}.`
+        : `Savings Vault is now ${formatINR(res.profile.savingsVault)}.`,
+      {
+        undoLabel: 'Undo',
+        durationMs: 5000,
+        onUndo: () => {
+          setState(prevSnapshot);
+          showToast('Payday Rollover undone', 'Unspent card balances and XP restored.');
+        },
+      }
     );
   };
 
@@ -457,6 +596,41 @@ export default function App() {
     showToast('Rich multi-month demo loaded', '3 months of history + 6 Salary Cards ready.');
   };
 
+  const handleExportBackup = () => {
+    const payload = createBackupExportPayload(state);
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `brokenomore-backup-${dateStamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('Backup exported (.json)', 'Includes all Salary Cards, VPA memory, transactions & XP.');
+  };
+
+  const handleRestoreBackup = (rawJson: string): { ok: boolean; error?: string } => {
+    try {
+      const parsed = JSON.parse(rawJson) as unknown;
+      const validated = validateBackupPayload(parsed);
+      if (!validated.ok || !validated.state) {
+        return { ok: false, error: validated.error ?? 'Invalid BrokeNoMore backup file.' };
+      }
+      setState(validated.state);
+      setAiCoachError(null);
+      showToast(
+        'Backup restored successfully',
+        `${validated.state.cards.length} cards · ${validated.state.transactions.length} transactions · ${validated.state.profile.xp} XP.`
+      );
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Selected file is not valid JSON.' };
+    }
+  };
+
   const handleClearTransactions = () => {
     setState((prev) => ({
       ...prev,
@@ -503,8 +677,15 @@ export default function App() {
                 cards={state.cards}
                 cardBalances={cardBalances}
                 transactions={currentMonthTransactions}
+                allTransactions={state.transactions}
                 stats={stats}
+                coolOffItems={state.coolOffItems}
                 onDeleteTransaction={handleDeleteTransaction}
+                onToggleTransactionImpulse={handleToggleTransactionImpulse}
+                onUpdateTransactionSplit={handleUpdateTransactionSplit}
+                onSettleUdhaar={handleSettleUdhaar}
+                onFreezeImpulse={handleFreezeImpulse}
+                onResolveCoolOff={handleResolveCoolOff}
                 onNavigateAiDrop={() => setActiveTab('ai-drop')}
                 onOpenCardSetup={() => setIsCardSetupOpen(true)}
                 onOpenScanPayForCard={(cardId) => {
@@ -525,6 +706,9 @@ export default function App() {
                 cardBalances={cardBalances}
                 transactions={state.transactions}
                 currentMonthStats={stats}
+                coolOffItems={state.coolOffItems}
+                onFreezeImpulse={handleFreezeImpulse}
+                onResolveCoolOff={handleResolveCoolOff}
                 onOpenRoastCard={() => setActiveTab('roast')}
               />
             )}
@@ -636,6 +820,8 @@ export default function App() {
           onSaveProfile={handleSaveProfileSettings}
           onOpenCardSetup={() => setIsCardSetupOpen(true)}
           onSimulatePaydayRollover={handleSimulatePaydayRollover}
+          onExportBackup={handleExportBackup}
+          onRestoreBackup={handleRestoreBackup}
           onResetSampleData={handleResetSampleData}
           onClearTransactions={handleClearTransactions}
         />

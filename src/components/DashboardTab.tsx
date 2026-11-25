@@ -1,35 +1,54 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   FileSpreadsheet,
   Flame,
   PiggyBank,
-  QrCode,
-  Receipt,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
+  Users,
 } from 'lucide-react';
 import type {
   BudgetStats,
+  CoolOffItem,
   SalaryCard,
   SalaryCardBalance,
   Transaction,
   UserProfile,
 } from '../types';
-import { formatINR, formatRelativeTime } from '../utils/finance';
+import {
+  calculateBurnRatePacing,
+  calculatePendingUdhaar,
+  formatINR,
+} from '../utils/finance';
+import { liquidTapProps } from '../utils/liquidGlass';
 import { AffordabilityBar } from './AffordabilityBar';
+import { BurnRateSparkline } from './BurnRateSparkline';
 import { AnimatedINR, ScrollReveal, SegmentedDotBar } from './HardwarePrimitives';
 import { SalaryCardCarousel } from './SalaryCardCarousel';
+import { SwipeableTransactionRow } from './SwipeableTransactionRow';
 
 interface DashboardTabProps {
   profile: UserProfile;
   cards: SalaryCard[];
   cardBalances: SalaryCardBalance[];
   transactions: Transaction[];
+  allTransactions: Transaction[];
   stats: BudgetStats;
+  coolOffItems: CoolOffItem[];
   onDeleteTransaction: (id: string) => void;
+  onToggleTransactionImpulse: (id: string) => void;
+  onUpdateTransactionSplit: (id: string, owedAmount: number) => void;
+  onSettleUdhaar: (id: string) => void;
+  onFreezeImpulse: (
+    query: string,
+    verdict: 'Yes' | 'Tight' | 'No',
+    recommendedCardName: string
+  ) => void;
+  onResolveCoolOff: (id: string, skipped: boolean) => void;
   onNavigateAiDrop: () => void;
   onOpenCardSetup: () => void;
   onOpenScanPayForCard: (cardId: string) => void;
@@ -53,8 +72,15 @@ export function DashboardTab({
   cards,
   cardBalances,
   transactions,
+  allTransactions,
   stats,
+  coolOffItems,
   onDeleteTransaction,
+  onToggleTransactionImpulse,
+  onUpdateTransactionSplit,
+  onSettleUdhaar,
+  onFreezeImpulse,
+  onResolveCoolOff,
   onNavigateAiDrop,
   onOpenCardSetup,
   onOpenScanPayForCard,
@@ -64,8 +90,19 @@ export function DashboardTab({
   unspentRolloverPreview,
 }: DashboardTabProps) {
   const [filterMode, setFilterMode] = useState<'all' | 'impulse'>('all');
+  const [udhaarExpanded, setUdhaarExpanded] = useState(true);
 
   const cardNameById = new Map(cards.map((c) => [c.id, c.name]));
+
+  const burnRatePacing = useMemo(
+    () => calculateBurnRatePacing(stats.spendableBudget, transactions),
+    [stats.spendableBudget, transactions]
+  );
+
+  const pendingUdhaar = useMemo(
+    () => calculatePendingUdhaar(allTransactions),
+    [allTransactions]
+  );
 
   const visibleTransactions =
     filterMode === 'impulse'
@@ -164,8 +201,11 @@ export function DashboardTab({
             />
           </div>
 
+          {/* Interactive Dual-Line Burn-Rate Sparkline */}
+          <BurnRateSparkline pacing={burnRatePacing} />
+
           {/* 3 Clean Sub-Metrics */}
-          <div className="pt-4 border-t border-[var(--hw-border)] grid grid-cols-3 gap-3">
+          <div className="pt-3.5 border-t border-[var(--hw-border)] grid grid-cols-3 gap-3">
             <div>
               <p className="text-[11px] text-[var(--hw-ink-muted)]">Spent (Mo)</p>
               <p className="font-mono text-sm font-semibold text-[var(--hw-ink)] tabular-nums mt-0.5">
@@ -206,6 +246,7 @@ export function DashboardTab({
                 type="button"
                 data-testid="rollover-btn"
                 onClick={onSimulatePaydayRollover}
+                {...liquidTapProps(12)}
                 aria-label={
                   unspentRolloverPreview > 0
                     ? `Rollover ${formatINR(unspentRolloverPreview)} to Savings Vault`
@@ -221,6 +262,7 @@ export function DashboardTab({
               <button
                 type="button"
                 onClick={onOpenCardSetup}
+                {...liquidTapProps(10)}
                 aria-label="Edit Salary Cards"
                 className="h-9 px-3.5 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
@@ -241,13 +283,92 @@ export function DashboardTab({
         </section>
       </ScrollReveal>
 
-      {/* Zone 3: Specular Glass Quick Actions + What-If Affordability */}
+      {/* Udhaar / Split-with-Friends Receivable Tracker */}
+      {pendingUdhaar.totalOwed > 0 && (
+        <ScrollReveal delayMs={55}>
+          <section
+            aria-label="Udhaar receivables tracker"
+            data-testid="udhaar-tracker"
+            className="hw-module p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setUdhaarExpanded((prev) => !prev)}
+                className="flex items-center gap-2 min-w-0 cursor-pointer text-left"
+              >
+                <span className="w-8 h-8 rounded-full bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] flex items-center justify-center text-[var(--hw-amber-text)] shrink-0">
+                  <Users className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p
+                    data-testid="udhaar-owed-pill"
+                    className="font-display text-sm font-bold text-[var(--hw-ink)] tabular-nums truncate"
+                  >
+                    Udhaar Owed: {formatINR(pendingUdhaar.totalOwed)}
+                  </p>
+                  <p className="text-[11px] text-[var(--hw-ink-muted)]">
+                    {pendingUdhaar.items.length}{' '}
+                    {pendingUdhaar.items.length === 1 ? 'split bill' : 'split bills'} pending · +15 XP on settle
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setUdhaarExpanded((prev) => !prev)}
+                aria-label={udhaarExpanded ? 'Collapse Udhaar list' : 'Expand Udhaar list'}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full text-[var(--hw-ink-muted)] hover:bg-[var(--hw-surface-alt)] cursor-pointer shrink-0"
+              >
+                {udhaarExpanded ? (
+                  <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {udhaarExpanded && (
+              <ul className="divide-y divide-[var(--hw-border)] pt-1">
+                {pendingUdhaar.items.map((item) => (
+                  <li
+                    key={item.id}
+                    data-testid={`udhaar-item-${item.id}`}
+                    className="py-2.5 first:pt-1 last:pb-0 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[var(--hw-ink)] truncate">
+                        {item.title}
+                      </p>
+                      <p className="font-mono text-[10.5px] text-[var(--hw-ink-muted)] tabular-nums">
+                        Owed back: <strong className="text-[var(--hw-amber-text)]">{formatINR(item.splitOwed ?? 0)}</strong> · Your share {formatINR(item.amount)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`settle-udhaar-${item.id}`}
+                      onClick={() => onSettleUdhaar(item.id)}
+                      {...liquidTapProps(12)}
+                      className="h-9 px-3 rounded-full glass-btn-sage text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Mark Settled
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </ScrollReveal>
+      )}
+
+      {/* Zone 3: Specular Glass Quick Actions + What-If Affordability + 24h Cool-Off Vault */}
       <ScrollReveal delayMs={70}>
         <section aria-label="Smart import shortcuts" className="space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:gap-3">
             <button
               type="button"
               onClick={onOpenStatementImport}
+              {...liquidTapProps(10)}
               className="h-[54px] sm:h-[58px] px-2.5 sm:px-3.5 rounded-full glass-btn text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
               <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] flex items-center justify-center text-[var(--hw-sage)] shrink-0">
@@ -266,6 +387,7 @@ export function DashboardTab({
             <button
               type="button"
               onClick={onNavigateAiDrop}
+              {...liquidTapProps(10)}
               className="h-[54px] sm:h-[58px] px-2.5 sm:px-3.5 rounded-full glass-btn text-left flex items-center gap-2 sm:gap-2.5 cursor-pointer min-w-0"
             >
               <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] flex items-center justify-center text-[#E57A44] dark:text-[#DCA134] shrink-0">
@@ -276,26 +398,38 @@ export function DashboardTab({
                   AI Quick Drop
                 </span>
                 <span className="block text-[9.5px] sm:text-[10px] text-[var(--hw-ink-muted)] truncate">
-                  Text · Receipt · Paste
+                  Voice · SMS · Receipt
                 </span>
               </span>
             </button>
           </div>
 
-          <AffordabilityBar profile={profile} cardBalances={cardBalances} stats={stats} />
+          <AffordabilityBar
+            profile={profile}
+            cardBalances={cardBalances}
+            stats={stats}
+            coolOffItems={coolOffItems}
+            onFreezeImpulse={onFreezeImpulse}
+            onResolveCoolOff={onResolveCoolOff}
+          />
         </section>
       </ScrollReveal>
 
-      {/* Zone 4: Breathable Recent Transactions Feed */}
+      {/* Zone 4: Breathable Swipe-to-Act Recent Transactions Feed */}
       <ScrollReveal delayMs={90}>
         <section aria-labelledby="recent-tx-heading" className="hw-module p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2
-              id="recent-tx-heading"
-              className="font-display text-[15px] font-bold text-[var(--hw-ink)] whitespace-nowrap truncate min-w-0"
-            >
-              This Month&rsquo;s Spends
-            </h2>
+            <div className="min-w-0">
+              <h2
+                id="recent-tx-heading"
+                className="font-display text-[15px] font-bold text-[var(--hw-ink)] whitespace-nowrap truncate"
+              >
+                This Month&rsquo;s Spends
+              </h2>
+              <p className="text-[10.5px] text-[var(--hw-ink-subtle)] mt-0.5">
+                Swipe left on any row to tag Impulse or split Udhaar
+              </p>
+            </div>
 
             <div
               role="group"
@@ -340,62 +474,17 @@ export function DashboardTab({
             </div>
           ) : (
             <ul className="divide-y divide-[var(--hw-border)]">
-              {visibleTransactions.map((tx) => {
-                const cardName = tx.cardId ? cardNameById.get(tx.cardId) : undefined;
-                return (
-                  <li
-                    key={tx.id}
-                    data-testid="transaction-row"
-                    className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-sm font-semibold text-[var(--hw-ink)] truncate">
-                          {tx.title}
-                        </p>
-                        {tx.isImpulse && (
-                          <span className="text-[11px] font-semibold text-[#E56B2D] dark:text-[#E57A44] whitespace-nowrap shrink-0">
-                            · Impulse
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-1 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--hw-ink-muted)]">
-                        <span>{cardName ?? tx.category}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1">
-                          {tx.source === 'upi-scan-pay' && (
-                            <QrCode className="w-3 h-3 text-[#E57A44] dark:text-[#93C572]" aria-hidden="true" />
-                          )}
-                          {(tx.source === 'ai-text' || tx.source === 'order-paste') && (
-                            <Sparkles className="w-3 h-3 text-[#E57A44] dark:text-[#DCA134]" aria-hidden="true" />
-                          )}
-                          {(tx.source === 'ai-receipt' || tx.source === 'bank-statement') && (
-                            <Receipt className="w-3 h-3 text-[var(--hw-sage)]" aria-hidden="true" />
-                          )}
-                          <span>{SOURCE_LABELS[tx.source]}</span>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{formatRelativeTime(tx.timestamp)}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="font-mono text-sm font-semibold text-[var(--hw-ink)] tabular-nums">
-                        {formatINR(tx.amount)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTransaction(tx.id)}
-                        aria-label={`Delete ${tx.title}`}
-                        className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-full text-[var(--hw-ink-subtle)] hover:text-[var(--hw-danger)] hover:bg-[var(--hw-danger-soft)] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
+              {visibleTransactions.map((tx) => (
+                <SwipeableTransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  cardName={tx.cardId ? cardNameById.get(tx.cardId) : undefined}
+                  sourceLabel={SOURCE_LABELS[tx.source]}
+                  onDelete={onDeleteTransaction}
+                  onToggleImpulse={onToggleTransactionImpulse}
+                  onUpdateSplit={onUpdateTransactionSplit}
+                />
+              ))}
             </ul>
           )}
         </section>

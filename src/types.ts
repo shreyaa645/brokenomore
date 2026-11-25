@@ -68,6 +68,34 @@ export interface Transaction {
   source: TransactionSource;
   cardId?: string;
   vpa?: string;
+  splitOwed?: number;
+  splitSettled?: boolean;
+}
+
+export interface CoolOffItem {
+  id: string;
+  title: string;
+  amount: number;
+  verdict: 'Yes' | 'Tight' | 'No';
+  recommendedCardName: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface BurnRatePoint {
+  day: number;
+  ideal: number;
+  actual: number | null;
+}
+
+export interface BurnRatePacing {
+  daysInMonth: number;
+  currentDay: number;
+  idealSoFar: number;
+  actualSoFar: number;
+  delta: number;
+  status: 'On Track' | 'Ahead of Pace';
+  points: BurnRatePoint[];
 }
 
 export interface Quest {
@@ -106,6 +134,7 @@ export interface ParsedExpenseDraft {
   cardId?: string;
   vpa?: string;
   timestamp?: string;
+  splitOwed?: number;
 }
 
 export interface AppState {
@@ -115,6 +144,7 @@ export interface AppState {
   transactions: Transaction[];
   quests: Quest[];
   aiAnalysis: AiFinancialAnalysis | null;
+  coolOffItems: CoolOffItem[];
 }
 
 export type BudgetStatusMode = 'Chill Mode' | 'Watch Out' | 'Ramen Mode';

@@ -1,9 +1,40 @@
-import type { AppState } from '../types';
+import type { AppState, CoolOffItem } from '../types';
 import { createDefaultCards, createRichMultiMonthDemoState } from './finance';
 import { findMatchingCardForCategory } from './upi';
 
 const STORAGE_KEY = 'brokenomore_state_v2';
 const LEGACY_KEY = 'coinquest_ai_state_v1';
+
+function sanitizeCoolOffItems(raw: unknown): CoolOffItem[] {
+  if (!Array.isArray(raw)) return [];
+  const clean: CoolOffItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : '';
+    const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : '';
+    const amount = Math.round(Number(obj.amount));
+    if (!id || !title || !Number.isFinite(amount) || amount <= 0) continue;
+    const verdict =
+      obj.verdict === 'Yes' || obj.verdict === 'Tight' || obj.verdict === 'No'
+        ? obj.verdict
+        : 'Tight';
+    clean.push({
+      id,
+      title: title.slice(0, 80),
+      amount,
+      verdict,
+      recommendedCardName:
+        typeof obj.recommendedCardName === 'string' ? obj.recommendedCardName.slice(0, 60) : 'Hangouts & Fun',
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+      expiresAt:
+        typeof obj.expiresAt === 'string'
+          ? obj.expiresAt
+          : new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+    });
+  }
+  return clean;
+}
 
 function sanitizeRolledOverByMonth(
   raw: unknown
@@ -71,6 +102,7 @@ export function loadAppState(): AppState {
           transactions: parsed.transactions,
           quests: parsed.quests,
           aiAnalysis: parsed.aiAnalysis ?? null,
+          coolOffItems: sanitizeCoolOffItems(parsed.coolOffItems),
         };
       }
     }
@@ -108,6 +140,7 @@ export function loadAppState(): AppState {
           transactions: migratedTxs,
           quests: Array.isArray(legacy.quests) ? legacy.quests : [],
           aiAnalysis: legacy.aiAnalysis ?? null,
+          coolOffItems: [],
         };
         saveAppState(migrated);
         return migrated;

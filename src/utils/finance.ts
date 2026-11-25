@@ -3,7 +3,10 @@ import {
   type AppState,
   type BudgetStats,
   type BudgetStatusMode,
+  type BurnRatePacing,
+  type BurnRatePoint,
   type CardIconKey,
+  type CoolOffItem,
   type ExpenseCategory,
   type LevelInfo,
   type ParsedExpenseDraft,
@@ -482,6 +485,356 @@ export function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function calculateBurnRatePacing(
+  spendableBudget: number,
+  transactions: Transaction[],
+  now: Date = new Date()
+): BurnRatePacing {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const currentDay = Math.min(daysInMonth, Math.max(1, now.getDate()));
+  const safeBudget = Math.max(0, Math.round(spendableBudget));
+
+  const spendByDay = new Array<number>(daysInMonth + 1).fill(0);
+  for (const tx of transactions) {
+    if (!isSameMonth(tx.timestamp, now)) continue;
+    const amt = Number.isFinite(tx.amount) && tx.amount > 0 ? tx.amount : 0;
+    const d = new Date(tx.timestamp);
+    const day = Number.isNaN(d.getTime())
+      ? currentDay
+      : Math.min(daysInMonth, Math.max(1, d.getDate()));
+    spendByDay[day] += amt;
+  }
+
+  const points: BurnRatePoint[] = [];
+  let cumulativeActual = 0;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const ideal = Math.round((safeBudget * day) / daysInMonth);
+    if (day <= currentDay) {
+      cumulativeActual += spendByDay[day];
+      points.push({ day, ideal, actual: Math.round(cumulativeActual) });
+    } else {
+      points.push({ day, ideal, actual: null });
+    }
+  }
+
+  const idealSoFar = points[currentDay - 1]?.ideal ?? 0;
+  const actualSoFar = points[currentDay - 1]?.actual ?? 0;
+  const delta = Math.round(actualSoFar - idealSoFar);
+  const status: 'On Track' | 'Ahead of Pace' =
+    actualSoFar <= Math.round(idealSoFar * 1.05) ? 'On Track' : 'Ahead of Pace';
+
+  return {
+    daysInMonth,
+    currentDay,
+    idealSoFar,
+    actualSoFar,
+    delta,
+    status,
+    points,
+  };
+}
+
+export function applyTransactionSplit(
+  tx: Transaction,
+  owedAmountRaw: number
+): { ok: boolean; transaction?: Transaction; error?: string } {
+  const owed = Math.round(owedAmountRaw);
+  const originalTotal = tx.amount + (tx.splitOwed && tx.splitOwed > 0 ? tx.splitOwed : 0);
+
+  if (!Number.isFinite(owed) || owed < 0) {
+    return { ok: false, error: 'Enter a valid ₹ owed amount (0 or more).' };
+  }
+  if (owed >= originalTotal) {
+    return {
+      ok: false,
+      error: `Owed amount must be less than the full ${formatINR(originalTotal)} bill.`,
+    };
+  }
+
+  if (owed === 0) {
+    return {
+      ok: true,
+      transaction: {
+        ...tx,
+        amount: originalTotal,
+        splitOwed: undefined,
+        splitSettled: undefined,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    transaction: {
+      ...tx,
+      amount: originalTotal - owed,
+      splitOwed: owed,
+      splitSettled: false,
+    },
+  };
+}
+
+export function calculatePendingUdhaar(transactions: Transaction[]): {
+  totalOwed: number;
+  items: Transaction[];
+} {
+  const items = transactions.filter(
+    (tx) => typeof tx.splitOwed === 'number' && tx.splitOwed > 0 && !tx.splitSettled
+  );
+  const totalOwed = items.reduce((sum, tx) => sum + (tx.splitOwed ?? 0), 0);
+  return { totalOwed: Math.round(totalOwed), items };
+}
+
+export function extractAmountFromQuery(query: string): number | null {
+  const cleaned = query.replace(/,/g, '');
+  const match = cleaned.match(/(?:₹|rs\.?|inr)?\s*(\d{2,7})/i);
+  if (!match) return null;
+  const num = Math.round(Number(match[1]));
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+export function createCoolOffItem(
+  query: string,
+  verdict: 'Yes' | 'Tight' | 'No',
+  recommendedCardName: string,
+  now: Date = new Date()
+): CoolOffItem {
+  const extractedAmount = extractAmountFromQuery(query) ?? 1500;
+  const cleanedTitle = query
+    .replace(/can i (afford|buy|get|spend on)\s*/i, '')
+    .replace(/without breaking.*$/i, '')
+    .replace(/right now\??/i, '')
+    .replace(/[₹?]/g, '')
+    .replace(/\b(?:rs\.?|inr)\s*\d[\d,]*/gi, '')
+    .replace(/\b\d[\d,]*\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const title = cleanedTitle
+    ? cleanedTitle.charAt(0).toUpperCase() + cleanedTitle.slice(1, 56)
+    : 'Impulse Purchase';
+
+  return {
+    id: createId('cool'),
+    title,
+    amount: extractedAmount,
+    verdict,
+    recommendedCardName: recommendedCardName || 'Hangouts & Fun',
+    createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 24 * 3600 * 1000).toISOString(),
+  };
+}
+
+export function createBackupExportPayload(state: AppState, now: Date = new Date()) {
+  return {
+    app: 'BrokeNoMore',
+    version: 2,
+    exportedAt: now.toISOString(),
+    state,
+  };
+}
+
+const VALID_ICON_KEYS = new Set<CardIconKey>([
+  'groceries',
+  'food',
+  'travel',
+  'shopping',
+  'hangouts',
+  'bills',
+  'wallet',
+]);
+
+const VALID_SOURCES = new Set<Transaction['source']>([
+  'manual',
+  'ai-text',
+  'ai-receipt',
+  'upi-scan-pay',
+  'order-paste',
+  'bank-statement',
+]);
+
+export function validateBackupPayload(raw: unknown): {
+  ok: boolean;
+  state?: AppState;
+  error?: string;
+} {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Backup file must be a valid JSON object.' };
+  }
+
+  const root = raw as Record<string, unknown>;
+  const candidate = (
+    root.state && typeof root.state === 'object' && !Array.isArray(root.state) ? root.state : root
+  ) as Partial<AppState>;
+
+  if (!candidate.profile || typeof candidate.profile !== 'object') {
+    return { ok: false, error: 'Backup file is missing profile settings.' };
+  }
+  if (!Array.isArray(candidate.cards) || candidate.cards.length === 0) {
+    return { ok: false, error: 'Backup file must include at least one Salary Card.' };
+  }
+  if (!Array.isArray(candidate.transactions)) {
+    return { ok: false, error: 'Backup file is missing the transactions list.' };
+  }
+
+  const p = candidate.profile as unknown as Record<string, unknown>;
+  const monthlyAllowance = Math.round(Number(p.monthlyAllowance));
+  const savingsGoal = Math.round(Number(p.savingsGoal));
+  if (!Number.isFinite(monthlyAllowance) || monthlyAllowance < 500 || monthlyAllowance > 50000000) {
+    return { ok: false, error: 'Backup profile has an invalid monthly salary amount.' };
+  }
+  if (!Number.isFinite(savingsGoal) || savingsGoal < 0 || savingsGoal >= monthlyAllowance) {
+    return { ok: false, error: 'Backup profile has an invalid savings target.' };
+  }
+
+  const sanitizedCards: SalaryCard[] = [];
+  for (const c of candidate.cards) {
+    if (!c || typeof c !== 'object') continue;
+    const obj = c as unknown as Record<string, unknown>;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : '';
+    const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim().slice(0, 60) : '';
+    const allocatedAmount = Math.round(Number(obj.allocatedAmount));
+    if (!id || !name || !Number.isFinite(allocatedAmount) || allocatedAmount < 0) continue;
+    const icon = VALID_ICON_KEYS.has(obj.icon as CardIconKey) ? (obj.icon as CardIconKey) : 'wallet';
+    const categories = Array.isArray(obj.categories)
+      ? obj.categories.map((cat) => normalizeCategory(cat))
+      : ['Essentials' as ExpenseCategory];
+    sanitizedCards.push({
+      id,
+      name,
+      icon,
+      allocatedAmount,
+      categories: categories.length > 0 ? categories : ['Essentials'],
+    });
+  }
+
+  if (sanitizedCards.length === 0) {
+    return { ok: false, error: 'No valid Salary Cards were found in the backup file.' };
+  }
+
+  const sanitizedTxs: Transaction[] = [];
+  for (const t of candidate.transactions) {
+    if (!t || typeof t !== 'object') continue;
+    const obj = t as unknown as Record<string, unknown>;
+    const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 80) : createId('tx');
+    const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 100) : '';
+    const amount = Math.round(Number(obj.amount));
+    if (!title || !Number.isFinite(amount) || amount <= 0) continue;
+    const source = VALID_SOURCES.has(obj.source as Transaction['source'])
+      ? (obj.source as Transaction['source'])
+      : 'manual';
+    const splitOwedNum = Math.round(Number(obj.splitOwed));
+    const hasSplit = Number.isFinite(splitOwedNum) && splitOwedNum > 0;
+    sanitizedTxs.push({
+      id,
+      title,
+      amount,
+      category: normalizeCategory(obj.category),
+      isImpulse: Boolean(obj.isImpulse),
+      timestamp:
+        typeof obj.timestamp === 'string' && !Number.isNaN(new Date(obj.timestamp).getTime())
+          ? obj.timestamp
+          : new Date().toISOString(),
+      source,
+      cardId: typeof obj.cardId === 'string' ? obj.cardId.slice(0, 64) : undefined,
+      vpa: typeof obj.vpa === 'string' ? obj.vpa.slice(0, 100) : undefined,
+      ...(hasSplit ? { splitOwed: splitOwedNum, splitSettled: Boolean(obj.splitSettled) } : {}),
+    });
+  }
+
+  const sanitizedMemory: Record<string, string> = {};
+  if (candidate.merchantMemory && typeof candidate.merchantMemory === 'object' && !Array.isArray(candidate.merchantMemory)) {
+    for (const [vpa, cardId] of Object.entries(candidate.merchantMemory)) {
+      if (typeof vpa === 'string' && typeof cardId === 'string' && vpa.trim() && cardId.trim()) {
+        sanitizedMemory[vpa.trim().toLowerCase().slice(0, 100)] = cardId.trim().slice(0, 64);
+      }
+    }
+  }
+
+  const sanitizedQuests = Array.isArray(candidate.quests)
+    ? candidate.quests
+        .filter((q): q is NonNullable<typeof q> => Boolean(q && typeof q === 'object'))
+        .map((q) => {
+          const obj = q as unknown as Record<string, unknown>;
+          const target = Math.max(1, Math.round(Number(obj.target) || 3));
+          const progress = Math.max(0, Math.min(target, Math.round(Number(obj.progress) || 0)));
+          return {
+            id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : createId('q'),
+            title: typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 100) : 'Savings Quest',
+            description: typeof obj.description === 'string' ? obj.description.trim().slice(0, 200) : '',
+            xpReward: Math.max(50, Math.min(1000, Math.round(Number(obj.xpReward) || 200))),
+            targetCategory: normalizeCategory(obj.targetCategory),
+            progress,
+            target,
+            completed: Boolean(obj.completed),
+            isAiGenerated: Boolean(obj.isAiGenerated),
+          };
+        })
+    : [];
+
+  const sanitizedCoolOff: CoolOffItem[] = Array.isArray(candidate.coolOffItems)
+    ? candidate.coolOffItems
+        .filter((item): item is CoolOffItem => Boolean(item && typeof item === 'object'))
+        .map((item) => {
+          const obj = item as unknown as Record<string, unknown>;
+          const amount = Math.round(Number(obj.amount));
+          if (!Number.isFinite(amount) || amount <= 0) return null;
+          const verdict = obj.verdict === 'Yes' || obj.verdict === 'Tight' || obj.verdict === 'No' ? obj.verdict : 'Tight';
+          return {
+            id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim().slice(0, 64) : createId('cool'),
+            title: typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 80) : 'Impulse Item',
+            amount,
+            verdict,
+            recommendedCardName: typeof obj.recommendedCardName === 'string' ? obj.recommendedCardName.slice(0, 60) : 'Hangouts & Fun',
+            createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
+            expiresAt: typeof obj.expiresAt === 'string' ? obj.expiresAt : new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+          };
+        })
+        .filter((x): x is CoolOffItem => x !== null)
+    : [];
+
+  const rolledOverByMonth: Record<string, Record<string, number>> = {};
+  if (p.rolledOverByMonth && typeof p.rolledOverByMonth === 'object' && !Array.isArray(p.rolledOverByMonth)) {
+    for (const [mKey, cardMap] of Object.entries(p.rolledOverByMonth as Record<string, unknown>)) {
+      if (!cardMap || typeof cardMap !== 'object' || Array.isArray(cardMap)) continue;
+      const cleanMap: Record<string, number> = {};
+      for (const [cId, amt] of Object.entries(cardMap as Record<string, unknown>)) {
+        const num = Math.round(Number(amt));
+        if (Number.isFinite(num) && num > 0) cleanMap[cId] = num;
+      }
+      if (Object.keys(cleanMap).length > 0) rolledOverByMonth[mKey] = cleanMap;
+    }
+  }
+
+  const xp = Math.max(0, Math.round(Number(p.xp) || 0));
+  const levelInfo = getLevelInfo(xp);
+
+  return {
+    ok: true,
+    state: {
+      profile: {
+        name: typeof p.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 32) : 'Aarav',
+        monthlyAllowance,
+        savingsGoal,
+        savingsVault: Math.max(0, Math.round(Number(p.savingsVault) || 0)),
+        xp,
+        level: levelInfo.level,
+        streakDays: Math.max(0, Math.round(Number(p.streakDays) || 1)),
+        hasCompletedOnboarding: true,
+        rolledOverByMonth,
+      },
+      cards: sanitizedCards,
+      merchantMemory: sanitizedMemory,
+      transactions: sanitizedTxs,
+      quests: sanitizedQuests,
+      aiAnalysis: candidate.aiAnalysis ?? null,
+      coolOffItems: sanitizedCoolOff,
+    },
+  };
+}
+
 export function createRichMultiMonthDemoState(
   now: Date = new Date(),
   hasCompletedOnboarding = true
@@ -865,6 +1218,7 @@ export function createRichMultiMonthDemoState(
       ],
       generatedAt: hoursAgo(1),
     },
+    coolOffItems: [],
   };
 }
 

@@ -8,6 +8,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { CustomQuestSuggestion, Quest } from '../types';
+import { liquidTapProps } from '../utils/liquidGlass';
 import { SegmentedDotBar } from './HardwarePrimitives';
 
 interface QuestsTabProps {
@@ -69,6 +70,7 @@ export function QuestsTab({
           type="button"
           onClick={onGenerateAiQuests}
           disabled={isGeneratingAi}
+          {...liquidTapProps(12)}
           className="mt-4 w-full h-12 rounded-xl glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
         >
           {isGeneratingAi ? (
@@ -135,6 +137,7 @@ export function QuestsTab({
                 <button
                   type="button"
                   onClick={() => onAcceptSuggestedQuest(suggestion)}
+                  {...liquidTapProps(12)}
                   className="px-4 h-10 rounded-full glass-btn-amber text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   Accept Quest
@@ -207,6 +210,7 @@ export function QuestsTab({
                       <button
                         type="button"
                         onClick={() => onClaimQuest(quest.id)}
+                        {...liquidTapProps(14)}
                         className="w-full h-11 rounded-full glass-btn-sage text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -226,6 +230,7 @@ export function QuestsTab({
                         <button
                           type="button"
                           onClick={() => onUpdateQuestProgress(quest.id, 1)}
+                          {...liquidTapProps(10)}
                           aria-label={`Log check-in for ${quest.title}`}
                           className="flex-1 h-11 rounded-full glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                         >

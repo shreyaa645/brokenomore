@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { ArrowRightLeft, Plus, QrCode } from 'lucide-react';
 import type { SalaryCardBalance } from '../types';
 import { formatINR } from '../utils/finance';
+import { liquidTapProps } from '../utils/liquidGlass';
 import { CardIcon } from './CardIcon';
 import { AnimatedINR, SegmentedDotBar } from './HardwarePrimitives';
 
@@ -232,6 +233,7 @@ export function SalaryCardCarousel({
                     <button
                       type="button"
                       tabIndex={isActive ? 0 : -1}
+                      {...liquidTapProps(12)}
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenScanPayForCard(cb.card.id);
@@ -271,11 +273,12 @@ export function SalaryCardCarousel({
                         <button
                           type="button"
                           tabIndex={isActive ? 0 : -1}
+                          {...liquidTapProps(10)}
                           onClick={(e) => {
                             e.stopPropagation();
                             onOpenCoverTransfer(cb.card.id);
                           }}
-                          className="h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-[#E56B2D] text-white dark:bg-[#E57A44]/20 dark:border dark:border-[#E57A44]/60 dark:text-[#F7F3EF] text-[10.5px] sm:text-[11px] font-semibold inline-flex items-center gap-1 shadow-sm hover:scale-[1.03] active:scale-[0.96] transition-all duration-300 ease-out cursor-pointer whitespace-nowrap shrink-0"
+                          className="liquid-touch h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-[#E56B2D] text-white dark:bg-[#E57A44]/20 dark:border dark:border-[#E57A44]/60 dark:text-[#F7F3EF] text-[10.5px] sm:text-[11px] font-semibold inline-flex items-center gap-1 shadow-sm transition-all duration-300 ease-out cursor-pointer whitespace-nowrap shrink-0"
                         >
                           <ArrowRightLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
                           <span>Cover</span>
@@ -284,6 +287,7 @@ export function SalaryCardCarousel({
                         <button
                           type="button"
                           tabIndex={isActive ? 0 : -1}
+                          {...liquidTapProps(10)}
                           onClick={(e) => {
                             e.stopPropagation();
                             onOpenCoverTransfer(cb.card.id);

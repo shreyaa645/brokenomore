@@ -1,5 +1,6 @@
 import { BarChart3, LayoutGrid, QrCode, Sparkles, Trophy } from 'lucide-react';
 import type { TabId } from '../types';
+import { liquidTapProps } from '../utils/liquidGlass';
 
 interface BottomNavProps {
   activeTab: TabId;
@@ -76,9 +77,10 @@ export function BottomNav({
           <button
             type="button"
             onClick={onOpenScanPay}
+            {...liquidTapProps(14)}
             aria-label="Scan and Pay UPI QR"
             data-testid="dock-scan-pay-btn"
-            className="-mt-7 sm:-mt-8 w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full bg-gradient-to-b from-[#EE8954] to-[#E56B2D] dark:from-[#A6D686] dark:to-[#82B862] text-white dark:text-[#1A121A] border-[2.5px] border-[#FFFFFF] dark:border-[#261B25] scan-orb-pulse hover:scale-[1.07] active:scale-[0.94] transition-transform duration-300 ease-[cubic-bezier(0.175,0.885,0.32,1.275)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E57A44] dark:focus-visible:outline-[#93C572]"
+            className="liquid-touch scan-orb-hover -mt-7 sm:-mt-8 w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full bg-gradient-to-b from-[#EE8954] to-[#E56B2D] dark:from-[#A6D686] dark:to-[#82B862] text-white dark:text-[#1A121A] border-[2.5px] border-[#FFFFFF] dark:border-[#261B25] scan-orb-pulse transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E57A44] dark:focus-visible:outline-[#93C572]"
           >
             <QrCode className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.25]" aria-hidden="true" />
           </button>

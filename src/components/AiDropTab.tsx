@@ -5,10 +5,14 @@ import {
   ClipboardPaste,
   FileSpreadsheet,
   Loader2,
+  MessageSquareText,
+  Mic,
+  MicOff,
   Plus,
   Receipt,
   Sparkles,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -24,8 +28,31 @@ import {
   scanReceiptImage,
 } from '../services/geminiService';
 import { formatINR, validateManualExpense } from '../utils/finance';
+import { liquidTapProps } from '../utils/liquidGlass';
 import { findMatchingCardForCategory } from '../utils/upi';
 import { MechanicalNeedImpulseToggle } from './HardwarePrimitives';
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: { results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 
 interface AiDropTabProps {
   cards: SalaryCard[];
@@ -46,6 +73,9 @@ const SAMPLE_ORDER_SNIPPETS = [
   'Zomato Order Confirmed from Truffles: All American Cheese Burger + Peri Peri Fries. Delivery & Taxes ₹48. Total Paid: ₹542.',
 ];
 
+const SAMPLE_BANK_SMS_ALERT =
+  'Rs 240.00 debited via UPI to SWIGGY (Ref 432918210)\nRs 85.00 debited via UPI to THIRD WAVE COFFEE\nRs 120.00 debited via UPI to UBER INDIA AUTO';
+
 export function AiDropTab({
   cards,
   sharedReceiptFile,
@@ -59,6 +89,11 @@ export function AiDropTab({
   const [isParsingText, setIsParsingText] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
 
+  const [speechSupported] = useState<boolean>(() => Boolean(getSpeechRecognitionCtor()));
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const voiceBaseTextRef = useRef('');
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -70,13 +105,100 @@ export function AiDropTab({
     category: ExpenseCategory;
     cardId: string;
     isImpulse: boolean;
+    isSplit: boolean;
+    splitOwed: string;
   } | null>(null);
 
   const [manualTitle, setManualTitle] = useState('');
   const [manualAmount, setManualAmount] = useState('');
   const [manualCategory, setManualCategory] = useState<ExpenseCategory>('Food & Delivery');
   const [manualImpulse, setManualImpulse] = useState(false);
+  const [manualSplit, setManualSplit] = useState(false);
+  const [manualSplitOwed, setManualSplitOwed] = useState('');
   const [manualError, setManualError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore stop error on unmount
+      }
+    };
+  }, []);
+
+  const handleToggleVoice = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore
+      }
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new Ctor();
+      recognition.lang = 'en-IN';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      voiceBaseTextRef.current = quickText.trim();
+      setTextMode('quick-drop');
+      setTextError(null);
+
+      recognition.onresult = (event) => {
+        const transcripts: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const chunk = event.results[i]?.[0]?.transcript?.trim();
+          if (chunk) transcripts.push(chunk);
+        }
+        const spoken = transcripts.join(' ').trim();
+        const combined = voiceBaseTextRef.current
+          ? `${voiceBaseTextRef.current} ${spoken}`.trim()
+          : spoken;
+        setQuickText(combined);
+      };
+
+      recognition.onerror = (event) => {
+        setIsListening(false);
+        if (event.error === 'not-allowed') {
+          setTextError('Microphone permission was blocked. Allow mic access or type below.');
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setTextError('Could not start voice capture on this browser.');
+    }
+  };
+
+  const handlePasteBankSms = async () => {
+    setTextMode('quick-drop');
+    setTextError(null);
+    let pasted = '';
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (clip && /(?:rs\.?|inr|₹|debited|upi)/i.test(clip)) {
+          pasted = clip;
+        }
+      } catch {
+        // Clipboard permission denied or unavailable; fall back to realistic Indian Bank SMS sample
+      }
+    }
+    setQuickText(pasted || SAMPLE_BANK_SMS_ALERT);
+  };
 
   const processReceiptFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
@@ -109,6 +231,8 @@ export function AiDropTab({
           category: extracted.category,
           cardId: matchedCard?.id ?? cards[0]?.id ?? '',
           isImpulse: extracted.isImpulse,
+          isSplit: false,
+          splitOwed: '',
         });
       } catch (err) {
         const msg =
@@ -187,14 +311,30 @@ export function AiDropTab({
       setReceiptError(validation.error ?? 'Check merchant title and ₹ amount before saving.');
       return;
     }
+
+    let netAmount = validation.parsedAmount;
+    let splitOwed: number | undefined;
+    if (receiptDraft.isSplit) {
+      const owedNum = Math.round(Number(receiptDraft.splitOwed));
+      if (!Number.isFinite(owedNum) || owedNum <= 0 || owedNum >= validation.parsedAmount) {
+        setReceiptError(
+          `Owed Back ₹ must be between ₹1 and ${formatINR(validation.parsedAmount - 1)}.`
+        );
+        return;
+      }
+      netAmount = validation.parsedAmount - owedNum;
+      splitOwed = owedNum;
+    }
+
     onAddParsedTransactions(
       [
         {
           title: validation.cleanTitle,
-          amount: validation.parsedAmount,
+          amount: netAmount,
           category: receiptDraft.category,
           cardId: receiptDraft.cardId,
           isImpulse: receiptDraft.isImpulse,
+          ...(splitOwed ? { splitOwed } : {}),
         },
       ],
       'ai-receipt'
@@ -223,14 +363,29 @@ export function AiDropTab({
       return;
     }
 
+    let netAmount = validation.parsedAmount;
+    let splitOwed: number | undefined;
+    if (manualSplit) {
+      const owedNum = Math.round(Number(manualSplitOwed));
+      if (!Number.isFinite(owedNum) || owedNum <= 0 || owedNum >= validation.parsedAmount) {
+        setManualError(
+          `Owed Back ₹ must be between ₹1 and ${formatINR(validation.parsedAmount - 1)}.`
+        );
+        return;
+      }
+      netAmount = validation.parsedAmount - owedNum;
+      splitOwed = owedNum;
+    }
+
     setManualError(null);
     onAddParsedTransactions(
       [
         {
           title: validation.cleanTitle,
-          amount: validation.parsedAmount,
+          amount: netAmount,
           category: manualCategory,
           isImpulse: manualImpulse,
+          ...(splitOwed ? { splitOwed } : {}),
         },
       ],
       'manual'
@@ -238,6 +393,8 @@ export function AiDropTab({
     setManualTitle('');
     setManualAmount('');
     setManualImpulse(false);
+    setManualSplit(false);
+    setManualSplitOwed('');
   };
 
   const matchedManualCard = findMatchingCardForCategory(cards, manualCategory);
@@ -327,7 +484,7 @@ export function AiDropTab({
         </div>
 
         <form onSubmit={handleQuickParse} className="mt-3.5 space-y-3">
-          <div>
+          <div className="relative">
             <label htmlFor="ai-quick-drop-input" className="sr-only">
               {textMode === 'order-paste'
                 ? 'Paste Blinkit, Swiggy, Zomato, or Amazon order confirmation'
@@ -344,11 +501,64 @@ export function AiDropTab({
               placeholder={
                 textMode === 'order-paste'
                   ? 'Paste Blinkit, Swiggy, Zomato, or Amazon order confirmation snippet here...'
-                  : 'e.g. Spent 180 on iced latte at Starbucks, 90 on auto to college, and 450 impulse bought a lip tint'
+                  : 'e.g. 120 auto aur 85 cold coffee, or paste bank UPI debit SMS...'
               }
               disabled={isParsingText}
-              className="w-full p-3.5 rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-sm text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] leading-relaxed focus:outline-none focus:border-[var(--hw-amber)] resize-none disabled:opacity-60"
+              className={`w-full p-3.5 ${speechSupported ? 'pr-13' : ''} rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] text-sm text-[var(--hw-ink)] placeholder:text-[var(--hw-ink-subtle)] leading-relaxed focus:outline-none focus:border-[var(--hw-amber)] resize-none disabled:opacity-60`}
             />
+
+            {speechSupported && (
+              <button
+                type="button"
+                data-testid="voice-logger-btn"
+                onClick={handleToggleVoice}
+                {...liquidTapProps(12)}
+                aria-label={isListening ? 'Stop voice note recording' : 'Record Hinglish voice note'}
+                aria-pressed={isListening}
+                className={`absolute top-2.5 right-2.5 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-all ${
+                  isListening
+                    ? 'glass-btn-amber ring-4 ring-[#E57A44]/25 dark:ring-[#93C572]/30'
+                    : 'glass-btn'
+                }`}
+              >
+                {isListening ? (
+                  <MicOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Mic className="w-4 h-4 text-[#E57A44] dark:text-[#93C572]" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+
+          {isListening && (
+            <p className="text-xs font-semibold text-[#E56B2D] dark:text-[#93C572] flex items-center gap-1.5">
+              <Mic className="w-3.5 h-3.5 animate-pulse" aria-hidden="true" />
+              <span>Listening (Hinglish · en-IN)... speak amounts &amp; items</span>
+            </p>
+          )}
+
+          {/* 1-Tap Bank SMS Paste Shortcut */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="paste-bank-sms-chip"
+              onClick={() => void handlePasteBankSms()}
+              {...liquidTapProps(10)}
+              className="h-9 px-3 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <MessageSquareText className="w-3.5 h-3.5 text-[var(--hw-sage)] shrink-0" aria-hidden="true" />
+              <span>Paste Bank SMS</span>
+            </button>
+
+            {quickText.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setQuickText('')}
+                className="text-[11px] font-medium text-[var(--hw-ink-muted)] hover:text-[var(--hw-ink)] px-2 py-1 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
           </div>
 
           {textError && (
@@ -364,6 +574,7 @@ export function AiDropTab({
           <button
             type="submit"
             disabled={isParsingText}
+            {...liquidTapProps(12)}
             className="w-full h-12 rounded-xl glass-btn-amber disabled:opacity-70 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             {isParsingText ? (
@@ -567,9 +778,62 @@ export function AiDropTab({
                   onChange={(next) => setReceiptDraft({ ...receiptDraft, isImpulse: next })}
                 />
 
+                {/* Optional Split Bill / Udhaar in Receipt Review */}
+                <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] p-3 space-y-2">
+                  <label className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--hw-ink)] cursor-pointer">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-[var(--hw-sage)]" aria-hidden="true" />
+                      <span>Split Bill (Udhaar)</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={receiptDraft.isSplit}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        const total = Math.round(Number(receiptDraft.amount)) || 0;
+                        setReceiptDraft({
+                          ...receiptDraft,
+                          isSplit: checked,
+                          splitOwed: checked && total > 1 ? String(Math.round(total / 2)) : '',
+                        });
+                      }}
+                      className="w-4 h-4 accent-[#E57A44] dark:accent-[#93C572]"
+                    />
+                  </label>
+                  {receiptDraft.isSplit && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        value={receiptDraft.splitOwed}
+                        onChange={(e) =>
+                          setReceiptDraft({ ...receiptDraft, splitOwed: e.target.value })
+                        }
+                        placeholder="Owed Back ₹"
+                        aria-label="Owed Back amount in INR"
+                        className="flex-1 h-9 px-3 rounded-lg bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] font-mono text-xs tabular-nums text-[var(--hw-ink)]"
+                      />
+                      <span className="font-mono text-[10.5px] text-[var(--hw-ink-muted)] whitespace-nowrap">
+                        Your share:{' '}
+                        <strong className="text-[var(--hw-ink)]">
+                          {formatINR(
+                            Math.max(
+                              0,
+                              (Math.round(Number(receiptDraft.amount)) || 0) -
+                                (Math.round(Number(receiptDraft.splitOwed)) || 0)
+                            )
+                          )}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="submit"
+                    {...liquidTapProps(12)}
                     className="flex-1 h-11 rounded-xl glass-btn-sage text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
@@ -687,14 +951,72 @@ export function AiDropTab({
             </div>
           </div>
 
+          {/* Optional Split Bill / Udhaar in Manual Quick Entry */}
+          <div className="rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-3 space-y-2">
+            <label className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--hw-ink)] cursor-pointer">
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[var(--hw-sage)]" aria-hidden="true" />
+                <span>Split Bill (Track Udhaar)</span>
+              </span>
+              <input
+                type="checkbox"
+                data-testid="manual-split-toggle"
+                checked={manualSplit}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setManualSplit(checked);
+                  const total = Math.round(Number(manualAmount)) || 0;
+                  if (checked && total > 1 && !manualSplitOwed) {
+                    setManualSplitOwed(String(Math.round(total / 2)));
+                  }
+                }}
+                className="w-4 h-4 accent-[#E57A44] dark:accent-[#93C572]"
+              />
+            </label>
+
+            {manualSplit && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  data-testid="manual-split-owed-input"
+                  value={manualSplitOwed}
+                  onChange={(e) => {
+                    setManualSplitOwed(e.target.value);
+                    if (manualError) setManualError(null);
+                  }}
+                  placeholder="Owed Back ₹"
+                  aria-label="Owed Back amount in INR"
+                  className="flex-1 h-10 px-3 rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] font-mono text-xs tabular-nums text-[var(--hw-ink)] focus:outline-none focus:border-[var(--hw-amber)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const total = Math.round(Number(manualAmount)) || 0;
+                    if (total > 1) setManualSplitOwed(String(Math.round(total / 2)));
+                  }}
+                  className="h-10 px-3 rounded-full glass-btn text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  50/50
+                </button>
+              </div>
+            )}
+          </div>
+
           {matchedManualCard && (
             <p className="text-[11px] text-[var(--hw-ink-muted)]">
-              Auto-deducts from <strong className="text-[var(--hw-ink)]">{matchedManualCard.name}</strong> card.
+              Auto-deducts{' '}
+              {manualSplit && Number(manualAmount) > Number(manualSplitOwed)
+                ? `${formatINR(Math.round(Number(manualAmount) - Number(manualSplitOwed)))} (your share)`
+                : ''}{' '}
+              from <strong className="text-[var(--hw-ink)]">{matchedManualCard.name}</strong> card.
             </p>
           )}
 
           <button
             type="submit"
+            {...liquidTapProps(12)}
             className="w-full h-12 rounded-xl glass-btn-dark text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />

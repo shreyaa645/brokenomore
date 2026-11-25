@@ -1,13 +1,16 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   CreditCard,
+  Download,
   PiggyBank,
   RotateCcw,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { UserProfile } from '../types';
 import { formatINR } from '../utils/finance';
+import { liquidTapProps } from '../utils/liquidGlass';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -18,6 +21,8 @@ interface SettingsModalProps {
   onSaveProfile: (updates: { name: string; monthlyAllowance: number; savingsGoal: number }) => void;
   onOpenCardSetup: () => void;
   onSimulatePaydayRollover: () => void;
+  onExportBackup: () => void;
+  onRestoreBackup: (rawJson: string) => { ok: boolean; error?: string };
   onResetSampleData: () => void;
   onClearTransactions: () => void;
 }
@@ -30,6 +35,8 @@ export function SettingsModal({
   onSaveProfile,
   onOpenCardSetup,
   onSimulatePaydayRollover,
+  onExportBackup,
+  onRestoreBackup,
   onResetSampleData,
   onClearTransactions,
 }: SettingsModalProps) {
@@ -37,8 +44,32 @@ export function SettingsModal({
   const [monthlyAllowance, setMonthlyAllowance] = useState(String(profile.monthlyAllowance));
   const [savingsGoal, setSavingsGoal] = useState(String(profile.savingsGoal));
   const [error, setError] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!isOpen) return null;
+
+  const handleRestoreFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setBackupError('Backup file is larger than 5 MB.');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const res = onRestoreBackup(text);
+      if (!res.ok) {
+        setBackupError(res.error ?? 'Could not restore backup file.');
+        return;
+      }
+      setBackupError(null);
+      onClose();
+    } catch {
+      setBackupError('Could not read the selected JSON file.');
+    }
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -203,6 +234,56 @@ export function SettingsModal({
           </button>
 
           <PWAInstallButton />
+
+          {/* JSON Backup & Restore */}
+          <div className="pt-1 space-y-2">
+            <input
+              ref={backupFileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => void handleRestoreFileChange(e)}
+            />
+
+            {backupError && (
+              <p
+                role="alert"
+                className="text-xs font-medium text-[var(--hw-danger)] bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] rounded-xl px-3 py-2"
+              >
+                {backupError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="export-backup-btn"
+                onClick={() => {
+                  setBackupError(null);
+                  onExportBackup();
+                }}
+                {...liquidTapProps(10)}
+                className="min-h-[44px] px-3 py-2 rounded-xl glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-[var(--hw-sage)] shrink-0" aria-hidden="true" />
+                <span>Export Backup (.json)</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="restore-backup-btn"
+                onClick={() => {
+                  setBackupError(null);
+                  backupFileInputRef.current?.click();
+                }}
+                {...liquidTapProps(10)}
+                className="min-h-[44px] px-3 py-2 rounded-xl glass-btn text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5 text-[var(--hw-amber-deep)] dark:text-[var(--hw-amber)] shrink-0" aria-hidden="true" />
+                <span>Restore Backup (.json)</span>
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"

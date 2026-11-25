@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyTransactionSplit,
   applyXpGain,
   calculateBudgetStats,
+  calculateBurnRatePacing,
   calculateCardBalances,
+  calculatePendingUdhaar,
+  createBackupExportPayload,
+  createCoolOffItem,
   createRichMultiMonthDemoState,
+  extractAmountFromQuery,
   formatINR,
   getCurrentMonthTransactions,
   getLevelInfo,
@@ -12,6 +18,7 @@ import {
   normalizeAiTransactions,
   simulatePaydayRollover,
   transferBetweenCards,
+  validateBackupPayload,
   validateManualExpense,
 } from './finance';
 import { buildMonthlySummaries, computeTimeframeKpis } from './analytics';
@@ -147,3 +154,137 @@ test('formatINR, validation, and AI sanitization work cleanly', () => {
   assert.equal(cleaned.length, 1);
   assert.equal(cleaned[0].category, 'Chai & Coffee');
 });
+
+test('calculateBurnRatePacing computes ideal vs actual daily pace and status cleanly', () => {
+  const fixedDate = new Date('2026-11-15T10:00:00Z'); // Day 15 of 30
+  // Ideal spend on day 15 of 30 for ₹40,000 spendable budget is ₹20,000
+  const lightTxs = [
+    {
+      id: 'tx_1',
+      title: 'Groceries',
+      amount: 5000,
+      category: 'Essentials' as const,
+      timestamp: '2026-11-05T10:00:00Z',
+      isImpulse: false,
+      source: 'manual' as const,
+      cardId: 'card_essentials',
+    },
+    {
+      id: 'tx_2',
+      title: 'Metro',
+      amount: 2000,
+      category: 'Auto & Metro' as const,
+      timestamp: '2026-11-12T10:00:00Z',
+      isImpulse: false,
+      source: 'manual' as const,
+      cardId: 'card_travel',
+    },
+  ];
+  const onTrack = calculateBurnRatePacing(40000, lightTxs, fixedDate);
+  assert.equal(onTrack.daysInMonth, 30);
+  assert.equal(onTrack.currentDay, 15);
+  assert.equal(onTrack.points.length, 30);
+  assert.equal(onTrack.status, 'On Track');
+  assert.equal(onTrack.actualSoFar, 7000);
+  assert.equal(onTrack.idealSoFar, 20000);
+  assert.equal(onTrack.points[14].actual, 7000);
+  assert.equal(onTrack.points[20].actual, null);
+
+  const heavyTxs = [
+    ...lightTxs,
+    {
+      id: 'tx_3',
+      title: 'Shopping Spree',
+      amount: 19000,
+      category: 'Shopping & Skincare' as const,
+      timestamp: '2026-11-14T10:00:00Z',
+      isImpulse: true,
+      source: 'manual' as const,
+      cardId: 'card_shopping',
+    },
+  ];
+  const ahead = calculateBurnRatePacing(40000, heavyTxs, fixedDate);
+  assert.equal(ahead.status, 'Ahead of Pace');
+  assert.equal(ahead.actualSoFar, 26000);
+  assert.ok(ahead.delta > 0);
+});
+
+test('applyTransactionSplit and calculatePendingUdhaar preserve net personal share invariant', () => {
+  const baseTx = {
+    id: 'tx_dinner',
+    title: 'Team Dinner',
+    amount: 2400,
+    category: 'Food & Delivery' as const,
+    timestamp: '2026-11-18T19:30:00Z',
+    isImpulse: false,
+    source: 'manual' as const,
+    cardId: 'card_food',
+  };
+
+  // Split ₹1,600 owed by friends -> personal share becomes ₹800
+  const split = applyTransactionSplit(baseTx, 1600);
+  assert.equal(split.ok, true);
+  assert.ok(split.transaction);
+  assert.equal(split.transaction.amount, 800);
+  assert.equal(split.transaction.splitOwed, 1600);
+  assert.equal(split.transaction.splitSettled, false);
+
+  const pending = calculatePendingUdhaar([split.transaction]);
+  assert.equal(pending.totalOwed, 1600);
+  assert.equal(pending.items.length, 1);
+
+  // Reject split equal to or exceeding original ₹2,400 total
+  const tooHigh = applyTransactionSplit(split.transaction, 2400);
+  assert.equal(tooHigh.ok, false);
+
+  // Removing split (owed = 0) restores full ₹2,400 personal share cleanly
+  const unsplit = applyTransactionSplit(split.transaction, 0);
+  assert.equal(unsplit.ok, true);
+  assert.equal(unsplit.transaction?.amount, 2400);
+  assert.equal(unsplit.transaction?.splitOwed, undefined);
+  assert.equal(calculatePendingUdhaar([unsplit.transaction!]).totalOwed, 0);
+});
+
+test('extractAmountFromQuery and createCoolOffItem parse rupees and set 24h window', () => {
+  assert.equal(extractAmountFromQuery('Can I buy Nike sneakers for ₹3,500?'), 3500);
+  assert.equal(extractAmountFromQuery('Rs. 1800 concert ticket'), 1800);
+  assert.equal(extractAmountFromQuery('Should I grab coffee?'), null);
+
+  const now = new Date('2026-11-21T12:00:00.000Z');
+  const item = createCoolOffItem('Can I buy Nike Sneakers ₹3,500?', 'Tight', 'Shopping & Wardrobe', now);
+  assert.equal(item.title, 'Nike Sneakers');
+  assert.equal(item.amount, 3500);
+  assert.equal(item.verdict, 'Tight');
+  assert.equal(item.recommendedCardName, 'Shopping & Wardrobe');
+  assert.equal(item.expiresAt, '2026-11-22T12:00:00.000Z');
+});
+
+test('createBackupExportPayload and validateBackupPayload round-trip full AppState safely', () => {
+  const fixedDate = new Date('2026-11-21T10:00:00Z');
+  const demo = createRichMultiMonthDemoState(fixedDate);
+  demo.coolOffItems = [
+    createCoolOffItem('Can I buy Mechanical Keyboard ₹4,200?', 'No', 'Shopping & Wardrobe', fixedDate),
+  ];
+  demo.transactions[0] = {
+    ...demo.transactions[0],
+    splitOwed: 500,
+    splitSettled: false,
+  };
+
+  const payload = createBackupExportPayload(demo);
+  const parsed = JSON.parse(JSON.stringify(payload));
+  const validated = validateBackupPayload(parsed);
+
+  assert.equal(validated.ok, true);
+  assert.ok(validated.state);
+  assert.equal(validated.state.profile.name, demo.profile.name);
+  assert.equal(validated.state.cards.length, demo.cards.length);
+  assert.equal(validated.state.transactions.length, demo.transactions.length);
+  assert.equal(validated.state.transactions[0].splitOwed, 500);
+  assert.equal(validated.state.coolOffItems.length, 1);
+  assert.equal(validated.state.coolOffItems[0].title, 'Mechanical Keyboard');
+
+  assert.equal(validateBackupPayload(null).ok, false);
+  assert.equal(validateBackupPayload({ state: { profile: {} } }).ok, false);
+});
+
