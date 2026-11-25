@@ -170,9 +170,16 @@ export function getCurrentMonthTransactions(
   return transactions.filter((tx) => isSameMonth(tx.timestamp, now));
 }
 
+export function getCycleMonthKey(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
 export function calculateCardBalances(
   cards: SalaryCard[],
-  transactions: Transaction[]
+  transactions: Transaction[],
+  sweptByCardId?: Record<string, number>
 ): SalaryCardBalance[] {
   const spentByCardId: Record<string, number> = {};
   for (const card of cards) {
@@ -193,24 +200,32 @@ export function calculateCardBalances(
 
   return cards.map((card) => {
     const spent = Math.round(spentByCardId[card.id] ?? 0);
-    const remaining = Math.round(card.allocatedAmount - spent);
-    const percentUsed =
+    const swept = Math.max(0, Math.round(sweptByCardId?.[card.id] ?? 0));
+    const remaining = Math.round(card.allocatedAmount - spent - swept);
+    const spentPercent =
       card.allocatedAmount > 0
         ? Math.min(100, Math.max(0, Math.round((spent / card.allocatedAmount) * 100)))
         : spent > 0
           ? 100
           : 0;
+    const percentUsed =
+      card.allocatedAmount > 0
+        ? Math.min(100, Math.max(0, Math.round(((spent + swept) / card.allocatedAmount) * 100)))
+        : spent > 0
+          ? 100
+          : 0;
 
     let status: 'safe' | 'warning' | 'danger' = 'safe';
-    if (remaining < 0 || percentUsed > 85) {
+    if (remaining < 0 || spentPercent > 85) {
       status = 'danger';
-    } else if (percentUsed >= 65) {
+    } else if (spentPercent >= 65) {
       status = 'warning';
     }
 
     return {
       card,
       spent,
+      swept,
       remaining,
       percentUsed,
       status,
@@ -263,22 +278,47 @@ export function simulatePaydayRollover(
   transactions: Transaction[],
   now: Date = new Date()
 ): {
+  didRollover: boolean;
   sweptAmount: number;
   profile: UserProfile;
   leveledUp: boolean;
   newTitle: string;
 } {
+  const monthKey = getCycleMonthKey(now);
+  const existingSwept = profile.rolledOverByMonth?.[monthKey] ?? {};
   const monthTxs = getCurrentMonthTransactions(transactions, now);
-  const balances = calculateCardBalances(cards, monthTxs);
+  const balances = calculateCardBalances(cards, monthTxs, existingSwept);
   const sweptAmount = balances.reduce((sum, b) => sum + Math.max(0, b.remaining), 0);
+
+  if (sweptAmount <= 0) {
+    return {
+      didRollover: false,
+      sweptAmount: 0,
+      profile,
+      leveledUp: false,
+      newTitle: getLevelInfo(profile.xp).title,
+    };
+  }
+
+  const nextMonthSwept: Record<string, number> = { ...existingSwept };
+  for (const balance of balances) {
+    if (balance.remaining > 0) {
+      nextMonthSwept[balance.card.id] = (nextMonthSwept[balance.card.id] ?? 0) + balance.remaining;
+    }
+  }
 
   const xpRes = applyXpGain(profile, 300);
   return {
+    didRollover: true,
     sweptAmount,
     profile: {
       ...xpRes.profile,
       savingsVault: (profile.savingsVault || 0) + sweptAmount,
       streakDays: profile.streakDays + 1,
+      rolledOverByMonth: {
+        ...(profile.rolledOverByMonth ?? {}),
+        [monthKey]: nextMonthSwept,
+      },
     },
     leveledUp: xpRes.leveledUp,
     newTitle: xpRes.newTitle,
@@ -757,6 +797,7 @@ export function createRichMultiMonthDemoState(
       level: 2,
       streakDays: 5,
       hasCompletedOnboarding,
+      rolledOverByMonth: {},
     },
     cards,
     merchantMemory: {

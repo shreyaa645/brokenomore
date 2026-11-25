@@ -131,7 +131,9 @@ export function SalaryCardCarousel({
           >
             {cardBalances.map((cb, idx) => {
               const isActive = idx === safeIndex;
-              const isLowOrOver = cb.status === 'danger' || cb.remaining <= 0;
+              const hasVaultedRollover = Boolean(cb.swept && cb.swept > 0);
+              const isLowOrOver =
+                cb.status === 'danger' || (cb.remaining <= 0 && !hasVaultedRollover);
               const gaugeTone =
                 cb.status === 'danger'
                   ? 'danger'
@@ -260,7 +262,9 @@ export function SalaryCardCarousel({
                             : 'text-[var(--hw-ink-muted)]'
                         }`}
                       >
-                        {formatINR(cb.spent)} / {formatINR(cb.card.allocatedAmount)} ({cb.percentUsed}%)
+                        {hasVaultedRollover
+                          ? `${formatINR(cb.spent)} spent · ${formatINR(cb.swept ?? 0)} vaulted`
+                          : `${formatINR(cb.spent)} / ${formatINR(cb.card.allocatedAmount)} (${cb.percentUsed}%)`}
                       </span>
 
                       {isLowOrOver ? (

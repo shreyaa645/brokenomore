@@ -36,6 +36,7 @@ interface DashboardTabProps {
   onOpenCoverTransfer: (targetCardId: string) => void;
   onOpenStatementImport: () => void;
   onSimulatePaydayRollover: () => void;
+  unspentRolloverPreview: number;
 }
 
 const SOURCE_LABELS: Record<Transaction['source'], string> = {
@@ -60,6 +61,7 @@ export function DashboardTab({
   onOpenCoverTransfer,
   onOpenStatementImport,
   onSimulatePaydayRollover,
+  unspentRolloverPreview,
 }: DashboardTabProps) {
   const [filterMode, setFilterMode] = useState<'all' | 'impulse'>('all');
 
@@ -202,11 +204,19 @@ export function DashboardTab({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                data-testid="rollover-btn"
                 onClick={onSimulatePaydayRollover}
-                className="h-9 px-3.5 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                aria-label={
+                  unspentRolloverPreview > 0
+                    ? `Rollover ${formatINR(unspentRolloverPreview)} to Savings Vault`
+                    : 'Nothing left to roll over for this cycle'
+                }
+                className={`h-9 px-3.5 rounded-full glass-btn text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-opacity ${
+                  unspentRolloverPreview <= 0 ? 'opacity-60' : ''
+                }`}
               >
                 <PiggyBank className="w-3.5 h-3.5 text-[var(--hw-sage)]" aria-hidden="true" />
-                <span>Rollover</span>
+                <span>{unspentRolloverPreview <= 0 ? 'Rolled Over' : 'Rollover'}</span>
               </button>
               <button
                 type="button"

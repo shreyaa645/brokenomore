@@ -5,6 +5,27 @@ import { findMatchingCardForCategory } from './upi';
 const STORAGE_KEY = 'brokenomore_state_v2';
 const LEGACY_KEY = 'coinquest_ai_state_v1';
 
+function sanitizeRolledOverByMonth(
+  raw: unknown
+): Record<string, Record<string, number>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, Record<string, number>> = {};
+  for (const [monthKey, cardMap] of Object.entries(raw as Record<string, unknown>)) {
+    if (!cardMap || typeof cardMap !== 'object' || Array.isArray(cardMap)) continue;
+    const cleanCards: Record<string, number> = {};
+    for (const [cardId, val] of Object.entries(cardMap as Record<string, unknown>)) {
+      const num = Number(val);
+      if (Number.isFinite(num) && num > 0) {
+        cleanCards[cardId] = Math.round(num);
+      }
+    }
+    if (Object.keys(cleanCards).length > 0) {
+      result[monthKey] = cleanCards;
+    }
+  }
+  return result;
+}
+
 export function loadAppState(): AppState {
   try {
     const rawV2 = window.localStorage.getItem(STORAGE_KEY);
@@ -40,6 +61,7 @@ export function loadAppState(): AppState {
               typeof parsed.profile.hasCompletedOnboarding === 'boolean'
                 ? parsed.profile.hasCompletedOnboarding
                 : true,
+            rolledOverByMonth: sanitizeRolledOverByMonth(parsed.profile.rolledOverByMonth),
           },
           cards,
           merchantMemory:

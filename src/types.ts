@@ -40,6 +40,7 @@ export interface SalaryCard {
 export interface SalaryCardBalance {
   card: SalaryCard;
   spent: number;
+  swept?: number;
   remaining: number;
   percentUsed: number;
   status: 'safe' | 'warning' | 'danger';
@@ -54,6 +55,7 @@ export interface UserProfile {
   level: number;
   streakDays: number;
   hasCompletedOnboarding: boolean;
+  rolledOverByMonth?: Record<string, Record<string, number>>;
 }
 
 export interface Transaction {

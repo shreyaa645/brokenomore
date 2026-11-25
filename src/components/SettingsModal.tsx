@@ -190,11 +190,15 @@ export function SettingsModal({
               onSimulatePaydayRollover();
               onClose();
             }}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl glass-btn-sage text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl glass-btn-sage text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-opacity ${
+              unspentRolloverPreview <= 0 ? 'opacity-65' : ''
+            }`}
           >
             <PiggyBank className="w-4 h-4" aria-hidden="true" />
             <span>
-              Simulate Payday Rollover ({formatINR(unspentRolloverPreview)} · +300 XP)
+              {unspentRolloverPreview > 0
+                ? `Simulate Payday Rollover (${formatINR(unspentRolloverPreview)} · +300 XP)`
+                : 'Payday Rollover (₹0 left · Already rolled over)'}
             </span>
           </button>
 

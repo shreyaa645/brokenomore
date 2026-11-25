@@ -87,20 +87,29 @@ function classifyGeminiError(err: unknown): { status: number; message: string; c
   };
 }
 
-async function createApp() {
+export function createApiApp(): express.Express {
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '18mb' }));
 
-  app.get('/api/health', (_req, res) => {
+  const apiRouter = express.Router();
+
+  apiRouter.get('/health', (_req, res) => {
     const hasKey = Boolean(
       process.env.GEMINI_API_KEY?.trim() &&
         process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
     );
-    res.json({ ok: true, app: 'BrokeNoMore', model: MODEL_NAME, aiConfigured: hasKey });
+    res.status(200).json({
+      status: 'ok',
+      ok: true,
+      app: 'BrokeNoMore',
+      model: MODEL_NAME,
+      aiConfigured: hasKey,
+    });
   });
 
   // 1. Natural Language Multi-Expense & Order Snippet Parser
-  app.post('/api/ai/parse-expenses', async (req, res) => {
+  apiRouter.post('/ai/parse-expenses', async (req, res) => {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     const mode = req.body?.mode === 'order-paste' ? 'order-paste' : 'quick-drop';
 
@@ -204,7 +213,7 @@ async function createApp() {
   });
 
   // 2. Multimodal UPI / Receipt Vision Scanner
-  app.post('/api/ai/scan-receipt', async (req, res) => {
+  apiRouter.post('/ai/scan-receipt', async (req, res) => {
     const rawBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
     const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'image/jpeg';
 
@@ -304,7 +313,7 @@ async function createApp() {
   });
 
   // 3. Layer-3 UPI Merchant Classifier for Scan & Pay Auto-Router
-  app.post('/api/ai/classify-merchant', async (req, res) => {
+  apiRouter.post('/ai/classify-merchant', async (req, res) => {
     const payeeName = typeof req.body?.payeeName === 'string' ? req.body.payeeName.trim() : '';
     const vpa = typeof req.body?.vpa === 'string' ? req.body.vpa.trim() : '';
     const cardNames = Array.isArray(req.body?.cardNames)
@@ -385,7 +394,7 @@ async function createApp() {
   });
 
   // 4. AI Bank Statement Auto-Importer & Subscription Leak Detector
-  app.post('/api/ai/parse-statement', async (req, res) => {
+  apiRouter.post('/ai/parse-statement', async (req, res) => {
     const contentText = typeof req.body?.contentText === 'string' ? req.body.contentText.trim() : '';
     const rawBase64 = typeof req.body?.fileBase64 === 'string' ? req.body.fileBase64.trim() : '';
     const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'application/pdf';
@@ -546,7 +555,7 @@ Rules:
   });
 
   // 5. "What-If" Affordability Simulator
-  app.post('/api/ai/affordability-check', async (req, res) => {
+  apiRouter.post('/ai/affordability-check', async (req, res) => {
     const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
     const profile = req.body?.profile;
     const cardBalances = Array.isArray(req.body?.cardBalances) ? req.body.cardBalances : [];
@@ -641,7 +650,7 @@ Rules:
   });
 
   // 6. AI Financial Coach, Roast Card & Custom Quests
-  app.post('/api/ai/analyze-finances', async (req, res) => {
+  apiRouter.post('/ai/analyze-finances', async (req, res) => {
     const profile = req.body?.profile;
     const transactions = Array.isArray(req.body?.transactions) ? req.body.transactions : [];
     const stats = req.body?.stats;
@@ -755,10 +764,47 @@ Rules:
     }
   });
 
+  // Structured JSON 404 for unmatched /api/* endpoints (never return SPA HTML)
+  apiRouter.use((_req, res) => {
+    res.status(404).json({ error: 'API route not found.', code: 'NOT_FOUND' });
+  });
+
+  app.use('/api', apiRouter);
+
+  // Structured JSON error handler for malformed request bodies
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith('/api')) {
+        const status =
+          typeof (err as { status?: unknown })?.status === 'number'
+            ? (err as { status: number }).status
+            : 400;
+        res.status(status).json({
+          error: status === 413 ? 'Uploaded file or payload is too large.' : 'Invalid JSON request payload.',
+          code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_JSON',
+        });
+        return;
+      }
+      next(err);
+    }
+  );
+
+  return app;
+}
+
+export const app = createApiApp();
+export default app;
+
+export async function startServer(): Promise<http.Server> {
   const httpServer = http.createServer(app);
   const isProd = process.env.NODE_ENV === 'production';
 
-  if (!isProd) {
+  if (!process.env.VERCEL && !isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -785,9 +831,17 @@ Rules:
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`BrokeNoMore server running on http://0.0.0.0:${port}`);
   });
+  return httpServer;
 }
 
-createApp().catch((err) => {
-  console.error('Failed to start BrokeNoMore server:', err);
-  process.exit(1);
-});
+const isDirectRun =
+  !process.env.VERCEL &&
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectRun) {
+  startServer().catch((err) => {
+    console.error('Failed to start BrokeNoMore server:', err);
+    process.exit(1);
+  });
+}

@@ -17,6 +17,7 @@ import {
   createRichMultiMonthDemoState,
   formatINR,
   getCurrentMonthTransactions,
+  getCycleMonthKey,
   getLevelInfo,
   simulatePaydayRollover,
   transferBetweenCards,
@@ -137,9 +138,12 @@ export default function App() {
     [state.profile, currentMonthTransactions]
   );
 
+  const currentMonthKey = getCycleMonthKey();
+  const currentMonthSwept = state.profile.rolledOverByMonth?.[currentMonthKey];
+
   const cardBalances = useMemo(
-    () => calculateCardBalances(state.cards, currentMonthTransactions),
-    [state.cards, currentMonthTransactions]
+    () => calculateCardBalances(state.cards, currentMonthTransactions, currentMonthSwept),
+    [state.cards, currentMonthTransactions, currentMonthSwept]
   );
 
   const unspentRolloverPreview = useMemo(
@@ -284,6 +288,13 @@ export default function App() {
 
   const handleSimulatePaydayRollover = () => {
     const res = simulatePaydayRollover(state.profile, state.cards, state.transactions);
+    if (!res.didRollover || res.sweptAmount <= 0) {
+      showToast(
+        'Nothing left to roll over for this cycle',
+        'All unspent card balances have already been swept into your Savings Vault.'
+      );
+      return;
+    }
     setState((prev) => ({
       ...prev,
       profile: res.profile,
@@ -302,17 +313,23 @@ export default function App() {
     savingsGoal: number;
     cards: SalaryCard[];
   }) => {
-    setState((prev) => ({
-      ...prev,
-      profile: {
-        ...prev.profile,
-        name: result.name,
-        monthlyAllowance: result.monthlyAllowance,
-        savingsGoal: result.savingsGoal,
-        hasCompletedOnboarding: true,
-      },
-      cards: result.cards,
-    }));
+    const monthKey = getCycleMonthKey();
+    setState((prev) => {
+      const nextRolledOver = { ...(prev.profile.rolledOverByMonth ?? {}) };
+      delete nextRolledOver[monthKey];
+      return {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          name: result.name,
+          monthlyAllowance: result.monthlyAllowance,
+          savingsGoal: result.savingsGoal,
+          hasCompletedOnboarding: true,
+          rolledOverByMonth: nextRolledOver,
+        },
+        cards: result.cards,
+      };
+    });
     setIsCardSetupOpen(false);
     showToast(
       `Salary Cards ready (${result.cards.length} envelopes)`,
@@ -443,6 +460,10 @@ export default function App() {
   const handleClearTransactions = () => {
     setState((prev) => ({
       ...prev,
+      profile: {
+        ...prev.profile,
+        rolledOverByMonth: {},
+      },
       transactions: [],
     }));
     showToast('Transactions cleared', 'Start fresh with Scan & Pay or Import Bank Statement.');
@@ -493,6 +514,7 @@ export default function App() {
                 onOpenCoverTransfer={(cardId) => setCoverTargetCardId(cardId)}
                 onOpenStatementImport={() => setIsStatementModalOpen(true)}
                 onSimulatePaydayRollover={handleSimulatePaydayRollover}
+                unspentRolloverPreview={unspentRolloverPreview}
               />
             )}
 

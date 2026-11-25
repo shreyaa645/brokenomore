@@ -77,14 +77,50 @@ test('transferBetweenCards moves funds cleanly and rejects over-transfers', () =
   assert.equal(bad.ok, false);
 });
 
-test('simulatePaydayRollover sweeps unspent card balances into Savings Vault and awards +300 XP', () => {
+test('simulatePaydayRollover sweeps unspent card balances once and prevents double-sweep in the same cycle', () => {
   const fixedDate = new Date('2026-11-21T10:00:00Z');
   const demo = createRichMultiMonthDemoState(fixedDate);
   const rolled = simulatePaydayRollover(demo.profile, demo.cards, demo.transactions, fixedDate);
 
+  assert.equal(rolled.didRollover, true);
   assert.ok(rolled.sweptAmount > 0);
   assert.equal(rolled.profile.savingsVault, demo.profile.savingsVault + rolled.sweptAmount);
   assert.equal(rolled.profile.xp, demo.profile.xp + 300);
+  assert.equal(rolled.profile.streakDays, demo.profile.streakDays + 1);
+
+  // Current month card remaining balances should all be ₹0 after sweep
+  const novTxs = getCurrentMonthTransactions(demo.transactions, fixedDate);
+  const postBalances = calculateCardBalances(
+    demo.cards,
+    novTxs,
+    rolled.profile.rolledOverByMonth?.['2026-11']
+  );
+  assert.equal(
+    postBalances.reduce((sum, b) => sum + Math.max(0, b.remaining), 0),
+    0
+  );
+
+  // Second rollover in the same cycle must be a no-op (no duplicate funds or XP)
+  const secondRoll = simulatePaydayRollover(
+    rolled.profile,
+    demo.cards,
+    demo.transactions,
+    fixedDate
+  );
+  assert.equal(secondRoll.didRollover, false);
+  assert.equal(secondRoll.sweptAmount, 0);
+  assert.equal(secondRoll.profile.savingsVault, rolled.profile.savingsVault);
+  assert.equal(secondRoll.profile.xp, rolled.profile.xp);
+  assert.equal(secondRoll.profile.streakDays, rolled.profile.streakDays);
+
+  // Historical October card allocations remain completely intact
+  const summaries = buildMonthlySummaries(rolled.profile, demo.cards, demo.transactions, fixedDate);
+  const octSummary = summaries.find((m) => m.monthKey === '2026-10');
+  assert.ok(octSummary);
+  assert.equal(
+    octSummary.cardBreakdowns.find((b) => b.card.id === 'card_essentials')?.card.allocatedAmount,
+    10000
+  );
 });
 
 test('multi-timeframe analytics & monthly drill-down summaries aggregate 3 historical months', () => {
