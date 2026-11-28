@@ -2,6 +2,8 @@ import type {
   AffordabilityCheckResult,
   AiFinancialAnalysis,
   BudgetStats,
+  LowBalanceNudgeRequest,
+  LowBalanceNudgeResponse,
   MerchantClassificationResult,
   ParsedBankStatement,
   ParsedExpenseDraft,
@@ -169,3 +171,21 @@ export async function analyzeFinancesWithAi(payload: {
   }
   return data.analysis;
 }
+
+export async function generateLowBalanceNudgeWithAi(
+  payload: LowBalanceNudgeRequest
+): Promise<LowBalanceNudgeResponse> {
+  const data = await postJson<{ nudge?: LowBalanceNudgeResponse }>(
+    '/api/ai/low-balance-nudge',
+    payload
+  );
+  if (!data.nudge || !data.nudge.title || !data.nudge.message) {
+    throw new GeminiServiceError(
+      'Could not generate a low-balance nudge right now.',
+      'EMPTY_NUDGE',
+      500
+    );
+  }
+  return data.nudge;
+}
+

@@ -3,6 +3,8 @@ import type {
   AppState,
   CustomQuestSuggestion,
   ExpenseCategory,
+  LowBalanceAlertItem,
+  LowBalanceNudgeRequest,
   ParsedExpenseDraft,
   SalaryCard,
   TabId,
@@ -27,8 +29,25 @@ import {
   validateBackupPayload,
 } from './utils/finance';
 import { findMatchingCardForCategory } from './utils/upi';
+import {
+  buildFallbackLowBalanceNudge,
+  clearCardAlertCooldown,
+  dispatchNativeLowBalancePush,
+  evaluateLowBalanceTriggers,
+  getRecentCardTransactions,
+  loadAlertedCycles,
+  loadAlertHistory,
+  loadPushOptIn,
+  saveAlertedCycles,
+  saveAlertHistory,
+  savePushOptIn,
+} from './utils/lowBalanceAlerts';
 import { loadAppState, saveAppState } from './utils/storage';
-import { analyzeFinancesWithAi, GeminiServiceError } from './services/geminiService';
+import {
+  analyzeFinancesWithAi,
+  generateLowBalanceNudgeWithAi,
+  GeminiServiceError,
+} from './services/geminiService';
 import { HeaderBar } from './components/HeaderBar';
 import { BottomNav } from './components/BottomNav';
 import { DashboardTab } from './components/DashboardTab';
@@ -44,6 +63,8 @@ import { StatementImportModal } from './components/StatementImportModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { useTheme } from './hooks/useTheme';
 import { ToastBanner, type ToastMessage } from './components/ToastBanner';
+import { LowBalanceIslandAlert } from './components/LowBalanceIslandAlert';
+import { NotificationsDrawer } from './components/NotificationsDrawer';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -57,10 +78,23 @@ export default function App() {
   const [scanPayCardId, setScanPayCardId] = useState<string | null>(null);
   const [coverTargetCardId, setCoverTargetCardId] = useState<string | null>(null);
   const [isStatementModalOpen, setIsStatementModalOpen] = useState(false);
+  const [isNudgesOpen, setIsNudgesOpen] = useState(false);
 
   // Incoming PWA Share-Sheet payloads
   const [sharedReceiptFile, setSharedReceiptFile] = useState<File | null>(null);
   const [sharedTextPayload, setSharedTextPayload] = useState<string | null>(null);
+
+  // AI Personal Bestie Low-Balance Alerts state
+  const alertedCyclesRef = useRef<Record<string, boolean>>(loadAlertedCycles());
+  const [alertHistory, setAlertHistory] = useState<LowBalanceAlertItem[]>(() => loadAlertHistory());
+  const [activeIslandAlert, setActiveIslandAlert] = useState<LowBalanceAlertItem | null>(null);
+  const islandAlertTimerRef = useRef<number | null>(null);
+  const [pushAlertsEnabled, setPushAlertsEnabled] = useState<boolean>(() => loadPushOptIn());
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? window.Notification.permission
+      : 'unsupported'
+  );
 
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
   const [aiCoachError, setAiCoachError] = useState<string | null>(null);
@@ -70,6 +104,10 @@ export default function App() {
   useEffect(() => {
     saveAppState(state);
   }, [state]);
+
+  useEffect(() => {
+    saveAlertHistory(alertHistory);
+  }, [alertHistory]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -136,10 +174,23 @@ export default function App() {
     }, durationMs);
   };
 
+  const showIslandAlert = (alert: LowBalanceAlertItem) => {
+    if (islandAlertTimerRef.current) {
+      window.clearTimeout(islandAlertTimerRef.current);
+    }
+    setActiveIslandAlert(alert);
+    islandAlertTimerRef.current = window.setTimeout(() => {
+      setActiveIslandAlert(null);
+    }, 9500);
+  };
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
+      }
+      if (islandAlertTimerRef.current) {
+        window.clearTimeout(islandAlertTimerRef.current);
       }
     };
   }, []);
@@ -173,6 +224,85 @@ export default function App() {
     () => state.quests.filter((q) => !q.completed && q.progress >= q.target).length,
     [state.quests]
   );
+
+  const unreadNudgesCount = useMemo(
+    () => alertHistory.filter((item) => !item.read).length,
+    [alertHistory]
+  );
+
+  const triggerLowBalanceNudgeIfNeeded = (
+    nextTransactions: Transaction[],
+    affectedCardIds: Set<string>
+  ) => {
+    if (affectedCardIds.size === 0) return;
+    const cycleMonth = getCycleMonthKey();
+    const nextMonthTxs = getCurrentMonthTransactions(nextTransactions);
+    const nextBalances = calculateCardBalances(
+      state.cards,
+      nextMonthTxs,
+      state.profile.rolledOverByMonth?.[cycleMonth]
+    );
+
+    const { triggers, nextAlertedCycles } = evaluateLowBalanceTriggers(
+      nextBalances,
+      alertedCyclesRef.current,
+      cycleMonth,
+      affectedCardIds
+    );
+
+    if (triggers.length === 0) return;
+
+    alertedCyclesRef.current = nextAlertedCycles;
+    saveAlertedCycles(nextAlertedCycles);
+
+    // Fire the highest-urgency low-balance alert (avoid stacking multiple modals at once)
+    const topTrigger = triggers[0];
+    const recentCategoryTransactions = getRecentCardTransactions(
+      nextMonthTxs,
+      topTrigger.cardId,
+      6
+    );
+    const nudgePayload: LowBalanceNudgeRequest = {
+      categoryName: topTrigger.cardName,
+      remainingBalance: topTrigger.remainingBalance,
+      allocatedBudget: topTrigger.allocatedBudget,
+      percentLeft: topTrigger.percentLeft,
+      userName: state.profile.name,
+      recentCategoryTransactions,
+    };
+
+    void (async () => {
+      let nudge = buildFallbackLowBalanceNudge(nudgePayload);
+      let isFallback = true;
+      try {
+        nudge = await generateLowBalanceNudgeWithAi(nudgePayload);
+        isFallback = false;
+      } catch {
+        // Offline or rate-limited: seamlessly deliver the witty habit-aware fallback bank roast
+      }
+
+      const alertItem: LowBalanceAlertItem = {
+        id: createId('nudge'),
+        cardId: topTrigger.cardId,
+        cardName: topTrigger.cardName,
+        remainingBalance: topTrigger.remainingBalance,
+        allocatedBudget: topTrigger.allocatedBudget,
+        percentLeft: topTrigger.percentLeft,
+        tier: topTrigger.tier,
+        title: nudge.title,
+        message: nudge.message,
+        emoji: nudge.emoji,
+        vibeTag: nudge.vibeTag,
+        createdAt: new Date().toISOString(),
+        read: false,
+        isFallback,
+      };
+
+      setAlertHistory((prev) => [alertItem, ...prev].slice(0, 25));
+      showIslandAlert(alertItem);
+      void dispatchNativeLowBalancePush(alertItem, pushAlertsEnabled);
+    })();
+  };
 
   const handleAddParsedTransactions = (
     items: ParsedExpenseDraft[],
@@ -263,6 +393,13 @@ export default function App() {
     } else {
       showToast(`Logged ${summaryList} · +${xpReward} XP`, levelUpNotice ?? undefined);
     }
+
+    const affectedCardIds = new Set<string>(
+      newTransactions
+        .map((t) => t.cardId)
+        .filter((id): id is string => typeof id === 'string' && Boolean(id))
+    );
+    triggerLowBalanceNudgeIfNeeded([...newTransactions, ...state.transactions], affectedCardIds);
   };
 
   const handleCompleteScanPay = (payload: {
@@ -410,6 +547,14 @@ export default function App() {
       ...prev,
       cards: res.cards!,
     }));
+    // Reset low-balance cooldown flags for the topped-up card so future dips alert fresh
+    const resetCycles = clearCardAlertCooldown(
+      alertedCyclesRef.current,
+      toCardId,
+      getCycleMonthKey()
+    );
+    alertedCyclesRef.current = resetCycles;
+    saveAlertedCycles(resetCycles);
     showToast(
       `Moved ${formatINR(amount)} to ${toName}`,
       `Covered from ${fromName} without breaking your monthly budget.`
@@ -590,9 +735,57 @@ export default function App() {
     );
   };
 
+  const handleTogglePushAlerts = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setPushPermission('unsupported');
+      showToast('Phone push alerts unavailable', 'In-app Dynamic Island alerts remain active.');
+      return;
+    }
+
+    if (pushAlertsEnabled && window.Notification.permission === 'granted') {
+      setPushAlertsEnabled(false);
+      savePushOptIn(false);
+      showToast('Phone push alerts paused', 'You will still see in-app Dynamic Island nudges.');
+      return;
+    }
+
+    try {
+      const permission =
+        window.Notification.permission === 'granted'
+          ? 'granted'
+          : await window.Notification.requestPermission();
+      setPushPermission(permission);
+      if (permission === 'granted') {
+        setPushAlertsEnabled(true);
+        savePushOptIn(true);
+        showToast(
+          'Phone Push Alerts Enabled',
+          'Your AI bestie will ping you when any Salary Card runs critically low.'
+        );
+      } else {
+        setPushAlertsEnabled(false);
+        savePushOptIn(false);
+        showToast(
+          'Notification permission declined',
+          'You can re-enable browser notifications anytime in Settings.'
+        );
+      }
+    } catch {
+      setPushAlertsEnabled(false);
+      savePushOptIn(false);
+    }
+  };
+
+  const handleOpenNudges = () => {
+    setIsNudgesOpen(true);
+    setAlertHistory((prev) => prev.map((item) => (item.read ? item : { ...item, read: true })));
+  };
+
   const handleResetSampleData = () => {
     setState(createRichMultiMonthDemoState(new Date(), true));
     setAiCoachError(null);
+    alertedCyclesRef.current = {};
+    saveAlertedCycles({});
     showToast('Rich multi-month demo loaded', '3 months of history + 6 Salary Cards ready.');
   };
 
@@ -640,6 +833,8 @@ export default function App() {
       },
       transactions: [],
     }));
+    alertedCyclesRef.current = {};
+    saveAlertedCycles({});
     showToast('Transactions cleared', 'Start fresh with Scan & Pay or Import Bank Statement.');
   };
 
@@ -648,12 +843,24 @@ export default function App() {
     isCardSetupOpen ||
     isScanPayOpen ||
     Boolean(coverTargetCardId) ||
-    isStatementModalOpen;
+    isStatementModalOpen ||
+    isNudgesOpen;
 
   return (
     <div className="min-h-[100dvh] studio-canvas flex justify-center overflow-x-hidden transition-colors duration-300">
       <div className="w-full max-w-[430px] mx-auto min-h-[100dvh] overflow-x-hidden relative studio-canvas sm:border-x sm:border-[var(--hw-border)] sm:shadow-[0_0_60px_rgba(42,27,40,0.06)] dark:sm:shadow-[0_0_70px_rgba(0,0,0,0.5)] flex flex-col [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] transition-colors duration-300">
         <OfflineIndicator />
+
+        <LowBalanceIslandAlert
+          alert={activeIslandAlert}
+          onDismiss={() => {
+            if (islandAlertTimerRef.current) {
+              window.clearTimeout(islandAlertTimerRef.current);
+            }
+            setActiveIslandAlert(null);
+          }}
+          onTopUpCard={(cardId) => setCoverTargetCardId(cardId)}
+        />
 
         <div
           className={`flex flex-col flex-1 transition-all duration-300 ease-out origin-top ${
@@ -665,8 +872,10 @@ export default function App() {
             levelInfo={levelInfo}
             activeTab={activeTab}
             theme={theme}
+            unreadNudgesCount={unreadNudgesCount}
             onToggleTheme={toggleTheme}
             onOpenRoast={() => setActiveTab('roast')}
+            onOpenNudges={handleOpenNudges}
             onOpenSettings={() => setIsSettingsOpen(true)}
           />
 
@@ -811,11 +1020,25 @@ export default function App() {
           onConfirmImport={(items) => handleAddParsedTransactions(items, 'bank-statement')}
         />
 
+        <NotificationsDrawer
+          isOpen={isNudgesOpen}
+          alerts={alertHistory}
+          onClose={() => setIsNudgesOpen(false)}
+          onTopUpCard={(cardId) => setCoverTargetCardId(cardId)}
+          onClearAll={() => {
+            setAlertHistory([]);
+            showToast('Alert history cleared', 'Future low-balance bestie nudges will appear here.');
+          }}
+        />
+
         <SettingsModal
           key={`${state.profile.name}-${state.profile.monthlyAllowance}-${state.profile.savingsGoal}-${isSettingsOpen}`}
           isOpen={isSettingsOpen}
           profile={state.profile}
           unspentRolloverPreview={unspentRolloverPreview}
+          pushAlertsEnabled={pushAlertsEnabled}
+          pushPermission={pushPermission}
+          onTogglePushAlerts={handleTogglePushAlerts}
           onClose={() => setIsSettingsOpen(false)}
           onSaveProfile={handleSaveProfileSettings}
           onOpenCardSetup={() => setIsCardSetupOpen(true)}

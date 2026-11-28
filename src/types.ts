@@ -253,3 +253,38 @@ export interface MonthlySummary {
   cardBreakdowns: SalaryCardBalance[];
   transactions: Transaction[];
 }
+
+export type LowBalanceThresholdTier = '20pct' | '5pct';
+
+export interface LowBalanceNudgeRequest {
+  categoryName: string;
+  remainingBalance: number;
+  allocatedBudget: number;
+  percentLeft: number;
+  userName?: string;
+  recentCategoryTransactions: Array<{
+    title: string;
+    amount: number;
+  }>;
+}
+
+export interface LowBalanceNudgeResponse {
+  title: string;
+  message: string;
+  emoji: string;
+  vibeTag: string;
+}
+
+export interface LowBalanceAlertItem extends LowBalanceNudgeResponse {
+  id: string;
+  cardId: string;
+  cardName: string;
+  remainingBalance: number;
+  allocatedBudget: number;
+  percentLeft: number;
+  tier: LowBalanceThresholdTier;
+  createdAt: string;
+  read: boolean;
+  isFallback?: boolean;
+}
+

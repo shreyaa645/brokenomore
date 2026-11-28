@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  BellRing,
   CreditCard,
   Download,
   PiggyBank,
@@ -17,6 +18,9 @@ interface SettingsModalProps {
   isOpen: boolean;
   profile: UserProfile;
   unspentRolloverPreview: number;
+  pushAlertsEnabled: boolean;
+  pushPermission: NotificationPermission | 'unsupported';
+  onTogglePushAlerts: () => Promise<void> | void;
   onClose: () => void;
   onSaveProfile: (updates: { name: string; monthlyAllowance: number; savingsGoal: number }) => void;
   onOpenCardSetup: () => void;
@@ -31,6 +35,9 @@ export function SettingsModal({
   isOpen,
   profile,
   unspentRolloverPreview,
+  pushAlertsEnabled,
+  pushPermission,
+  onTogglePushAlerts,
   onClose,
   onSaveProfile,
   onOpenCardSetup,
@@ -234,6 +241,52 @@ export function SettingsModal({
           </button>
 
           <PWAInstallButton />
+
+          {/* Enable Phone Push Alerts Opt-In Toggle */}
+          <div className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] px-3.5 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] flex items-center justify-center text-[#E56B2D] dark:text-[#93C572] shrink-0 mt-0.5">
+                <BellRing className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--hw-ink)]">
+                  Enable Phone Push Alerts
+                </p>
+                <p className="text-[11px] text-[var(--hw-ink-muted)] leading-snug mt-0.5">
+                  {pushPermission === 'unsupported'
+                    ? 'Native push alerts are unsupported in this browser (in-app alerts still work).'
+                    : pushPermission === 'denied'
+                      ? 'Notifications are blocked in browser settings. Enable them to get phone alerts.'
+                      : pushAlertsEnabled && pushPermission === 'granted'
+                        ? 'Active · AI bestie nudges will ping your phone when a card drops low.'
+                        : 'Get witty AI low-balance alerts even when BrokeNoMore is minimized.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pushAlertsEnabled && pushPermission === 'granted'}
+              aria-label="Enable Phone Push Alerts"
+              data-testid="push-alerts-toggle"
+              disabled={pushPermission === 'unsupported'}
+              onClick={() => void onTogglePushAlerts()}
+              className={`relative w-11 h-6 rounded-full border transition-colors duration-200 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                pushAlertsEnabled && pushPermission === 'granted'
+                  ? 'bg-[#E57A44] dark:bg-[#93C572] border-transparent'
+                  : 'bg-[var(--hw-surface-alt)] border-[var(--hw-border)]'
+              }`}
+            >
+              <span
+                className={`block w-4.5 h-4.5 rounded-full bg-white dark:bg-[#1A121A] shadow-sm transition-transform duration-200 ${
+                  pushAlertsEnabled && pushPermission === 'granted'
+                    ? 'translate-x-[22px]'
+                    : 'translate-x-[3px]'
+                }`}
+              />
+            </button>
+          </div>
 
           {/* JSON Backup & Restore */}
           <div className="pt-1 space-y-2">

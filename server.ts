@@ -764,6 +764,119 @@ Rules:
     }
   });
 
+  // 7. AI Personal Bestie Low-Balance Alert Nudge Generator
+  apiRouter.post('/ai/low-balance-nudge', async (req, res) => {
+    const categoryName =
+      typeof req.body?.categoryName === 'string' ? req.body.categoryName.trim().slice(0, 64) : '';
+    const remainingBalance = Math.round(Number(req.body?.remainingBalance));
+    const allocatedBudget = Math.round(Number(req.body?.allocatedBudget));
+    const percentLeft = Math.max(0, Math.min(100, Math.round(Number(req.body?.percentLeft))));
+    const userName =
+      typeof req.body?.userName === 'string' ? req.body.userName.trim().slice(0, 32) : '';
+    const recentRaw = Array.isArray(req.body?.recentCategoryTransactions)
+      ? req.body.recentCategoryTransactions
+      : [];
+
+    if (
+      !categoryName ||
+      !Number.isFinite(remainingBalance) ||
+      !Number.isFinite(allocatedBudget) ||
+      allocatedBudget <= 0
+    ) {
+      res.status(400).json({
+        error: 'Valid categoryName, remainingBalance, and allocatedBudget are required.',
+        code: 'BAD_INPUT',
+      });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is not configured on the server.',
+        code: 'MISSING_API_KEY',
+      });
+      return;
+    }
+
+    const recentClean = recentRaw
+      .slice(0, 8)
+      .map((item: unknown) => {
+        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const title =
+          typeof obj.title === 'string' ? obj.title.trim().slice(0, 60) : 'Expense';
+        const amount = Math.max(0, Math.round(Number(obj.amount) || 0));
+        return `${title} (₹${amount})`;
+      })
+      .filter(Boolean);
+
+    try {
+      const response = await ai.models.generateContent({
+        model: MODEL_NAME,
+        contents: `Salary Envelope Card: "${categoryName}"
+User First Name: ${userName || 'Bestie'}
+Remaining Balance: ₹${Math.max(0, remainingBalance)} out of ₹${allocatedBudget} (${percentLeft}% left)
+Recent spends in this card: ${recentClean.length > 0 ? recentClean.join(', ') : 'None yet'}
+
+Write ONE witty, personalized low-balance bestie nudge referencing their actual recent purchases above.`,
+        config: {
+          systemInstruction: `You are BrokeNoMore's witty, observant Gen-Z Indian financial bestie.
+You just noticed one of the user's Salary Envelope Cards dropped critically low.
+Rules:
+1. Reference their EXACT repeated habits or merchants from the recent spends list (e.g. if Starbucks/Third Wave/coffee shows up: "Don't buy more coffee bestie, sleep is free and you only have ₹180 left 😭"; if Zomato/Swiggy: "Delete Zomato for the next 6 days, Maggi era starts now 💀").
+2. Keep "title" strictly under 32 characters (punchy, playful).
+3. Keep "message" strictly under 115 characters (warm, witty, empathetic, NEVER toxic, mean, or shaming).
+4. Return a single fitting emoji in "emoji" (e.g. "☕", "🍜", "🚨", "💅", "🛺").
+5. Return a crisp 2-word vibeTag (e.g. "Maggi Era", "Coffee Freeze", "Wallet SOS", "Cart Pause").
+6. Always use Indian Rupees (₹).`,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING, description: 'Short punchy alert title under 32 chars.' },
+              message: {
+                type: Type.STRING,
+                description: 'Witty, empathetic bestie nudge under 115 chars.',
+              },
+              emoji: { type: Type.STRING, description: 'Single expressive emoji.' },
+              vibeTag: { type: Type.STRING, description: 'Short 2-word vibe label.' },
+            },
+            required: ['title', 'message', 'emoji', 'vibeTag'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+        title?: string;
+        message?: string;
+        emoji?: string;
+        vibeTag?: string;
+      };
+
+      const title = (typeof parsed.title === 'string' && parsed.title.trim()
+        ? parsed.title.trim()
+        : `${categoryName} Low!`
+      ).slice(0, 32);
+      const message = (typeof parsed.message === 'string' && parsed.message.trim()
+        ? parsed.message.trim()
+        : `Only ₹${Math.max(0, remainingBalance)} left on ${categoryName} — pause non-essentials bestie!`
+      ).slice(0, 115);
+      const emoji =
+        typeof parsed.emoji === 'string' && parsed.emoji.trim() ? parsed.emoji.trim().slice(0, 4) : '🚨';
+      const vibeTag = (typeof parsed.vibeTag === 'string' && parsed.vibeTag.trim()
+        ? parsed.vibeTag.trim()
+        : 'Wallet SOS'
+      ).slice(0, 20);
+
+      res.json({
+        nudge: { title, message, emoji, vibeTag },
+      });
+    } catch (err) {
+      const info = classifyGeminiError(err);
+      res.status(info.status).json({ error: info.message, code: info.code });
+    }
+  });
+
   // Structured JSON 404 for unmatched /api/* endpoints (never return SPA HTML)
   apiRouter.use((_req, res) => {
     res.status(404).json({ error: 'API route not found.', code: 'NOT_FOUND' });

@@ -69,3 +69,21 @@ test('/api/ai/parse-expenses validates empty input and malformed JSON with JSON 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('/api/ai/low-balance-nudge validates required budget fields with JSON 400', async () => {
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const res = await fetch(`${baseUrl}/api/ai/low-balance-nudge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ categoryName: '', remainingBalance: 100, allocatedBudget: 0 }),
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.headers.get('content-type') ?? '', /application\/json/i);
+    const body = (await res.json()) as { code?: string };
+    assert.equal(body.code, 'BAD_INPUT');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
