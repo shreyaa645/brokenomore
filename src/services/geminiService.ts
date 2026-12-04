@@ -25,12 +25,28 @@ export class GeminiServiceError extends Error {
   }
 }
 
+// In-memory JWT Bearer token (never persisted in localStorage or sessionStorage)
+let inMemoryAuthToken: string | null = null;
+
+export function setInMemoryAuthToken(token: string | null): void {
+  inMemoryAuthToken = token;
+}
+
+export function getInMemoryAuthToken(): string | null {
+  return inMemoryAuthToken;
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (inMemoryAuthToken) {
+    headers.Authorization = `Bearer ${inMemoryAuthToken}`;
+  }
+
   let response: Response;
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
   } catch {

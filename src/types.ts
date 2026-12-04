@@ -212,6 +212,13 @@ export interface SubscriptionLeak {
   note: string;
 }
 
+export interface StatementValidationAudit {
+  cleanedCount: number;
+  rejectedCount: number;
+  duplicateCount: number;
+  sanitizedDateCount: number;
+}
+
 export interface ParsedBankStatement {
   transactions: Array<{
     date: string;
@@ -221,8 +228,48 @@ export interface ParsedBankStatement {
     category: ExpenseCategory;
     suggestedCardName: string;
     isImpulse: boolean;
+    dedupeHash?: string;
   }>;
   subscriptions: SubscriptionLeak[];
+  validationAudit?: StatementValidationAudit;
+}
+
+export interface CashFlowProjection {
+  purchaseAmount: number;
+  targetEnvelopeName: string;
+  dailyBurnRate: number;
+  envelopeDailyBurnRate: number;
+  remainingDaysUntilPayday: number;
+  currentEnvelopeBalance: number;
+  projectedEndBalanceBefore: number;
+  projectedEndBalanceAfter: number;
+  projectedTotalEndBalanceBefore: number;
+  projectedTotalEndBalanceAfter: number;
+  safeDailySpendBefore: number;
+  safeDailySpendAfter: number;
+  riskLevel: 'safe' | 'tight' | 'deficit';
+}
+
+export interface SpendingAnomaly {
+  transactionId: string;
+  title: string;
+  category: string;
+  amount: number;
+  rollingCategoryAvg: number;
+  multiplier: number;
+  occurredAt: string;
+  reason: string;
+}
+
+export interface RecurringLeakDetection {
+  merchant: string;
+  monthlyAmount: number;
+  yearlyAmount: number;
+  occurrences: number;
+  avgIntervalDays: number | null;
+  category: string;
+  confidence: 'high' | 'medium';
+  reason: string;
 }
 
 export interface AffordabilityCheckResult {
@@ -231,6 +278,8 @@ export interface AffordabilityCheckResult {
   explanation: string;
   recommendedCardName: string;
   impactSummary: string;
+  cashFlowProjection?: CashFlowProjection;
+  source?: 'gemini' | 'fallback';
 }
 
 export type AnalyticsTimeframe =

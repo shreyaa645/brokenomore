@@ -13,6 +13,7 @@ import type {
   ParsedExpenseDraft,
   SalaryCard,
   StatementTransactionDraft,
+  StatementValidationAudit,
   SubscriptionLeak,
 } from '../types';
 import {
@@ -41,6 +42,7 @@ export function StatementImportModal({
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<StatementTransactionDraft[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionLeak[]>([]);
+  const [validationAudit, setValidationAudit] = useState<StatementValidationAudit | null>(null);
   const [sourceLabel, setSourceLabel] = useState<string>('');
 
   if (!isOpen) return null;
@@ -66,6 +68,7 @@ export function StatementImportModal({
     });
     setDrafts(mapped);
     setSubscriptions(parsed.subscriptions ?? []);
+    setValidationAudit(parsed.validationAudit ?? null);
     setSourceLabel(label);
   };
 
@@ -266,12 +269,25 @@ export function StatementImportModal({
                   onClick={() => {
                     setDrafts([]);
                     setSubscriptions([]);
+                    setValidationAudit(null);
                   }}
                   className="text-[var(--hw-amber-text)] font-semibold hover:underline shrink-0 ml-2 cursor-pointer"
                 >
                   Upload another
                 </button>
               </div>
+
+              {validationAudit && (
+                <div
+                  data-testid="statement-validation-audit"
+                  className="rounded-xl bg-[var(--hw-sage-soft)] border border-[var(--hw-sage-border)] px-3 py-2 font-mono text-[10.5px] text-[var(--hw-sage)] tabular-nums"
+                >
+                  Verified: {validationAudit.cleanedCount} valid
+                  {validationAudit.duplicateCount > 0 ? ` · ${validationAudit.duplicateCount} duplicate skipped` : ''}
+                  {validationAudit.rejectedCount > 0 ? ` · ${validationAudit.rejectedCount} malformed rejected` : ''}
+                  {validationAudit.sanitizedDateCount > 0 ? ` · ${validationAudit.sanitizedDateCount} date normalized` : ''}
+                </div>
+              )}
 
               {subscriptions.length > 0 && (
                 <div className="rounded-2xl bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] p-4 space-y-2">

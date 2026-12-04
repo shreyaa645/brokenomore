@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ChevronRight,
   Flame,
+  Repeat,
   Search,
 } from 'lucide-react';
 import type {
@@ -17,6 +19,7 @@ import type {
 import {
   buildMonthlySummaries,
   computeTimeframeKpis,
+  detectClientAnomaliesAndLeaks,
 } from '../utils/analytics';
 import { formatINR } from '../utils/finance';
 import { AffordabilityBar } from './AffordabilityBar';
@@ -71,6 +74,11 @@ export function SummaryTab({
   const monthlySummaries = useMemo(
     () => buildMonthlySummaries(profile, cards, transactions),
     [profile, cards, transactions]
+  );
+
+  const anomalyReport = useMemo(
+    () => detectClientAnomaliesAndLeaks(transactions),
+    [transactions]
   );
 
   const selectedMonth = useMemo(
@@ -405,6 +413,113 @@ export function SummaryTab({
             ))}
           </div>
         )}
+      </section>
+
+      {/* Rolling-Average Anomaly (> 2x Category Avg) & Subscription-Leak Detector */}
+      <section
+        aria-labelledby="anomaly-detector-heading"
+        data-testid="anomaly-leak-detector"
+        className="hw-module p-5 space-y-4"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2
+              id="anomaly-detector-heading"
+              className="font-display text-sm font-bold text-[var(--hw-ink)]"
+            >
+              Anomaly &amp; Subscription-Leak Radar
+            </h2>
+            <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">
+              Flags spends &gt;2× rolling category average &amp; recurring billing drains
+            </p>
+          </div>
+          <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--hw-surface-alt)] border border-[var(--hw-border)] text-[var(--hw-ink-muted)] whitespace-nowrap shrink-0 tabular-nums">
+            {anomalyReport.anomalies.length + anomalyReport.subscriptionLeaks.length} alerts
+          </span>
+        </div>
+
+        {/* 2x Rolling-Average Anomalies */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-bold text-[var(--hw-amber-text)] inline-flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Spending Spikes (&gt;2× Rolling Category Avg)</span>
+          </p>
+          {anomalyReport.anomalies.length === 0 ? (
+            <p className="text-xs text-[var(--hw-ink-muted)] rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] px-3.5 py-2.5">
+              No abnormal spending spikes detected — every transaction is within 2× its rolling category baseline.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {anomalyReport.anomalies.slice(0, 4).map((item) => (
+                <li
+                  key={item.transactionId}
+                  data-testid="spending-anomaly-item"
+                  className="rounded-xl bg-[var(--hw-amber-soft)] border border-[var(--hw-amber-border)] px-3.5 py-2.5 flex items-start justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--hw-ink)] truncate">{item.title}</p>
+                    <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">{item.reason}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-xs font-bold text-[var(--hw-danger)] tabular-nums">
+                      {formatINR(item.amount)}
+                    </p>
+                    <span className="font-mono text-[10px] font-semibold text-[var(--hw-amber-text)] tabular-nums">
+                      {item.multiplier}× avg
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Recurring Subscription Leaks */}
+        <div className="space-y-2 pt-3 border-t border-[var(--hw-border)]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold text-[var(--hw-danger)] inline-flex items-center gap-1.5">
+              <Repeat className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Recurring Subscription Leaks</span>
+            </p>
+            {anomalyReport.subscriptionLeaks.length > 0 && (
+              <span className="font-mono text-[11px] font-bold text-[var(--hw-danger)] tabular-nums">
+                {formatINR(
+                  anomalyReport.subscriptionLeaks.reduce((s, l) => s + l.yearlyAmount, 0)
+                )}
+                /yr
+              </span>
+            )}
+          </div>
+
+          {anomalyReport.subscriptionLeaks.length === 0 ? (
+            <p className="text-xs text-[var(--hw-ink-muted)] rounded-xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] px-3.5 py-2.5">
+              No recurring identical-amount subscription leaks spotted across your cycles.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {anomalyReport.subscriptionLeaks.slice(0, 5).map((leak, idx) => (
+                <li
+                  key={`${leak.merchant}-${idx}`}
+                  data-testid="subscription-leak-item"
+                  className="rounded-xl bg-[var(--hw-danger-soft)] border border-[var(--hw-danger-border)] px-3.5 py-2.5 flex items-start justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--hw-ink)] truncate">{leak.merchant}</p>
+                    <p className="text-[11px] text-[var(--hw-ink-muted)] mt-0.5">{leak.reason}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-xs font-bold text-[var(--hw-ink)] tabular-nums">
+                      {formatINR(leak.monthlyAmount)}/mo
+                    </p>
+                    <p className="font-mono text-[10px] font-semibold text-[var(--hw-danger)] tabular-nums">
+                      {formatINR(leak.yearlyAmount)}/yr
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       {/* Clickable Monthly Summary Cards */}

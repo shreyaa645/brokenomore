@@ -1,12 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Loader2,
   Snowflake,
   Sparkles,
+  TrendingDown,
   X,
   XCircle,
 } from 'lucide-react';
@@ -18,6 +20,7 @@ import type {
   UserProfile,
 } from '../types';
 import { checkAffordabilityWithAi, GeminiServiceError } from '../services/geminiService';
+import { computeClientCashFlowProjection } from '../utils/analytics';
 import { extractAmountFromQuery, formatINR } from '../utils/finance';
 import { liquidTapProps } from '../utils/liquidGlass';
 
@@ -127,9 +130,25 @@ export function AffordabilityBar({
   const VerdictIcon = verdictStyle.Icon;
 
   const queriedAmount = extractAmountFromQuery(checkedQuery || query) ?? 0;
+  const liveTypedAmount = extractAmountFromQuery(query) ?? 0;
+  const activeForecast = useMemo(() => {
+    if (result?.cashFlowProjection) return result.cashFlowProjection;
+    const effectiveAmount = liveTypedAmount || queriedAmount;
+    if (effectiveAmount <= 0) return null;
+    return computeClientCashFlowProjection({
+      query: query || checkedQuery,
+      purchaseAmount: effectiveAmount,
+      stats,
+      cardBalances,
+    });
+  }, [result, liveTypedAmount, queriedAmount, query, checkedQuery, stats, cardBalances]);
+
   const showFreezeOffer =
     Boolean(result) &&
     (result!.verdict === 'Tight' || result!.verdict === 'No' || queriedAmount > 1500);
+
+  const formatSignedINR = (value: number) =>
+    value < 0 ? `-${formatINR(Math.abs(value))}` : formatINR(value);
 
   return (
     <section
@@ -251,6 +270,73 @@ export function AffordabilityBar({
               <span>Freeze for 24h (+50 XP if skipped)</span>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Statistical Cash-Flow Forecast (Before vs. After Purchase) */}
+      {activeForecast && activeForecast.purchaseAmount > 0 && (
+        <div
+          data-testid="cash-flow-forecast"
+          className="rounded-2xl bg-[var(--hw-surface-subtle)] border border-[var(--hw-border)] p-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold text-[var(--hw-ink)] inline-flex items-center gap-1.5 min-w-0 truncate">
+              <TrendingDown className="w-3.5 h-3.5 text-[var(--hw-sage)] shrink-0" aria-hidden="true" />
+              <span className="truncate">Cash-Flow Forecast · {activeForecast.targetEnvelopeName}</span>
+            </p>
+            <span className="font-mono text-[10px] text-[var(--hw-ink-muted)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 tabular-nums">
+              <CalendarClock className="w-3 h-3" aria-hidden="true" />
+              {activeForecast.remainingDaysUntilPayday}d to payday
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-[11px]">
+            <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] px-2.5 py-2">
+              <p className="text-[10px] text-[var(--hw-ink-muted)]">Daily Burn</p>
+              <p className="font-mono font-bold text-[var(--hw-ink)] tabular-nums mt-0.5">
+                {formatINR(activeForecast.dailyBurnRate)}/d
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] px-2.5 py-2">
+              <p className="text-[10px] text-[var(--hw-ink-muted)]">EOM Before</p>
+              <p
+                className={`font-mono font-bold tabular-nums mt-0.5 ${
+                  activeForecast.projectedEndBalanceBefore >= 0
+                    ? 'text-[var(--hw-sage)]'
+                    : 'text-[var(--hw-danger)]'
+                }`}
+              >
+                {formatSignedINR(activeForecast.projectedEndBalanceBefore)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--hw-surface)] border border-[var(--hw-border)] px-2.5 py-2">
+              <p className="text-[10px] text-[var(--hw-ink-muted)]">EOM After</p>
+              <p
+                className={`font-mono font-bold tabular-nums mt-0.5 ${
+                  activeForecast.projectedEndBalanceAfter >= 0
+                    ? 'text-[var(--hw-sage)]'
+                    : 'text-[var(--hw-danger)]'
+                }`}
+              >
+                {formatSignedINR(activeForecast.projectedEndBalanceAfter)}
+              </p>
+            </div>
+          </div>
+
+          <p className="font-mono text-[10.5px] text-[var(--hw-ink-muted)] tabular-nums">
+            Safe daily spend: <strong className="text-[var(--hw-ink)]">{formatINR(activeForecast.safeDailySpendBefore)}</strong> →{' '}
+            <strong
+              className={
+                activeForecast.riskLevel === 'deficit'
+                  ? 'text-[var(--hw-danger)]'
+                  : activeForecast.riskLevel === 'tight'
+                    ? 'text-[var(--hw-amber-text)]'
+                    : 'text-[var(--hw-sage)]'
+              }
+            >
+              {formatINR(activeForecast.safeDailySpendAfter)}/day
+            </strong>
+          </p>
         </div>
       )}
 

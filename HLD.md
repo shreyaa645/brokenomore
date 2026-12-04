@@ -2,194 +2,132 @@
 
 ## 1. System Architecture Overview
 
-BrokeNoMore follows a **local-first, stateless-BFF (Backend-for-Frontend) SPA/PWA architecture**. All user financial data is owned and persisted exclusively in the browser (`localStorage` + Cache Storage), while a lightweight Express server exposes stateless `/api/*` endpoints that securely invoke Google Gemini (`gemini-2.5-flash`) using a server-side `GEMINI_API_KEY` without exposing secrets to the browser.
-
-In local development, Express mounts Vite's middleware directly on port `3000`. In production on Vercel, static assets are served from `dist/` and all `/api/*` requests are routed to a single Vercel Serverless Function (`api/index.ts`) wrapping the same Express app.
+BrokeNoMore implements a **hybrid local-first + cloud-backed full-stack architecture** combining a **React 19 + Vite + Tailwind CSS v4** PWA client, an **Express.js** REST API server, **MongoDB / Mongoose** persistence & aggregation pipelines, and a **Retrieval-Augmented Generation (RAG)** pipeline powered by **Google Gemini 2.5 Flash** (`gemini-2.5-flash`) with strict runtime JSON schema guardrails and deterministic rule-based fallbacks.
 
 ```text
-+-----------------------------------------------------------------------------------+
-|                              USER DEVICE / BROWSER                                |
-|                                                                                   |
-|  +-----------------------------------------------------------------------------+  |
-|  |  React 19 SPA (Vite + Tailwind CSS v4, max-w-[430px] Mobile Shell)          |  |
-|  |                                                                             |  |
-|  |  [App.tsx Root State Hub]                                                   |  |
-|  |    |-- UI Tabs: DashboardTab | SummaryTab | AiDropTab | QuestsTab | Roast   |  |
-|  |    |-- Modals:  ScanPay | Onboarding | CoverTransfer | StatementImport |    |  |
-|  |    |            Settings | NotificationsDrawer                              |  |
-|  |    |-- Overlays: LowBalanceIslandAlert | ToastBanner | OfflineIndicator     |  |
-|  |    |-- Hooks:   useTheme | usePWAInstall | useOnlineStatus                  |  |
-|  |    '-- Domain Utils: finance | upi | analytics | lowBalanceAlerts |         |  |
-|  |                      cardExport | liquidGlass | storage                     |  |
-|  +--------------------------+-------------------------+------------------------+  |
-|                             |                         |                           |
-|                             v                         v                           |
-|  +-----------------------------------+   +-------------------------------------+  |
-|  | Browser Storage & Web APIs        |   | PWA Service Worker (Workbox +       |  |
-|  | - localStorage (state, theme,     |   | public/share-target-sw.js)          |  |
-|  |   nudge history, cooldowns, push) |   | - Precaches dist/ shell & fonts     |  |
-|  | - Web Speech API (en-IN)          |   | - Intercepts POST /share-target     |  |
-|  | - BarcodeDetector / html5-qrcode  |   | - Stashes payloads in Cache Storage |  |
-|  | - HTML5 Canvas (1080x1920 PNG)    |   |   ('brokenomore-share-target-v1')   |  |
-|  | - Notification API / upi://pay    |   +-------------------------------------+  |
-|  +-----------------------------------+                                            |
-+---------------------------------------+-------------------------------------------+
-                                        | HTTPS JSON (fetch via src/services/geminiService.ts)
-                                        v
-+-----------------------------------------------------------------------------------+
-|                        DEPLOYMENT / RUNTIME LAYER                                 |
-|                                                                                   |
-|  Local Dev (npm run dev):               Vercel Production (vercel.json):          |
-|  tsx server.ts (port 3000)              /api/(.*) -> api/index.ts (30s timeout)   |
-|  Express API + Vite middlewareMode      /(.*)     -> dist/index.html (CDN SPA)    |
-|                                                                                   |
-|  +-----------------------------------------------------------------------------+  |
-|  | Express 4 API App (createApiApp() in server.ts, 18MB JSON limit)            |  |
-|  |                                                                             |  |
-|  |  GET  /api/health                  -> Health & AI config check              |  |
-|  |  POST /api/ai/parse-expenses       -> Hinglish text / order-SMS extraction  |  |
-|  |  POST /api/ai/scan-receipt         -> Multimodal receipt/UPI screenshot OCR |  |
-|  |  POST /api/ai/classify-merchant    -> Layer-3 UPI VPA/payee routing         |  |
-|  |  POST /api/ai/parse-statement      -> CSV/TXT/PDF bank statement + leaks    |  |
-|  |  POST /api/ai/affordability-check  -> Live What-If affordability verdict     |  |
-|  |  POST /api/ai/analyze-finances     -> Roast archetype + 2 custom quests     |  |
-|  |  POST /api/ai/low-balance-nudge    -> Personal Bestie low-balance alert     |  |
-|  +-------------------------------------+---------------------------------------+  |
-+----------------------------------------+------------------------------------------+
-                                         | @google/genai SDK (process.env.GEMINI_API_KEY)
-                                         v
-+-----------------------------------------------------------------------------------+
-|                     GOOGLE GEMINI API (gemini-2.5-flash)                          |
-|  Strict JSON Schema structured outputs (responseMimeType: "application/json")     |
-+-----------------------------------------------------------------------------------+
++--------------------------------------------------------------------------------------+
+|                            CLIENT LAYER (React 19 PWA)                               |
+|  max-w-[430px] Apple Liquid Glass Mobile Shell (Light Chalk / Dark Midnight Fig)     |
+|                                                                                      |
+|  [App.tsx Root State Hub]                                                            |
+|   |-- Tabs: DashboardTab | SummaryTab (Anomaly & Leak Radar) | AiDropTab |           |
+|   |         QuestsTab | RoastCardTab                                                 |
+|   |-- Widgets: SalaryCardCarousel | BurnRateSparkline | AffordabilityBar (Cash-Flow) |
+|   |-- Modals: ScanPayModal | OnboardingWizard | CoverTransfer | StatementImport |    |
+|   |           SettingsModal | NotificationsDrawer | LowBalanceIslandAlert            |
+|   |-- Storage: localStorage (state, theme, alert cooldowns) + Workbox CacheStorage   |
+|   '-- Auth Token: In-memory Bearer JWT only (src/services/geminiService.ts)          |
++-----------------------------------------+--------------------------------------------+
+                                          | HTTPS JSON (Authorization: Bearer <JWT>)
+                                          v
++--------------------------------------------------------------------------------------+
+|                    VERCEL / EXPRESS.JS SERVER LAYER (server.ts)                      |
+|  Vercel Rewrites (vercel.json):                                                      |
+|    /api/(.*)  --->  api/index.ts (Serverless Express Handler, maxDuration: 30s)      |
+|    /(.*)      --->  dist/index.html (Static SPA CDN)                                 |
+|                                                                                      |
+|  +---------------------------+    +-----------------------------------------------+  |
+|  | Auth & Finance Routes     |    | Hardened GenAI Routes (/api/ai/*)             |  |
+|  | /api/auth/register|login  |    | 1. optionalAuth -> extract userId             |  |
+|  | /api/auth/me (JWT)        |    | 2. RAG Context Pipeline (ragContext.ts)       |  |
+|  | /api/envelopes (CRUD)     |    |    -> Queries MongoDB Envelopes, Recent Txs,  |  |
+|  | /api/transactions (CRUD)  |    |       and Pending Udhaar (or client payload)  |  |
+|  | /api/udhaar (CRUD/Settle) |    | 3. Gemini 2.5 Flash (18s timeout + schema)    |  |
+|  | /api/analytics/           |    | 4. Runtime JSON Schema Validator              |  |
+|  |   distributions ($facet)  |    |    (aiGuardrails.ts + statement sanitizer)    |  |
+|  |   anomalies (2x & leaks)  |    | 5. Deterministic Rule-Based Fallback Engine   |  |
+|  |   cash-flow-forecast      |    |    (ruleFallbacks.ts) on error/timeout/badJSON|  |
+|  +-------------+-------------+    +----------------------+------------------------+  |
+|                |                                         |                           |
++----------------+-----------------------------------------+---------------------------+
+                 | Mongoose (Cached Pool)                  | @google/genai SDK
+                 v                                         v
++---------------------------------------+   +------------------------------------------+
+|     MongoDB (Mongoose ODM)            |   |    Google Gemini API (gemini-2.5-flash)  |
+|  Collections:                         |   |  - Structured JSON responseSchema        |
+|   - users (scrypt hash, profile, XP)  |   |  - Multimodal vision (receipts & PDFs)   |
+|   - envelopes (salary card budgets)   |   |  - Server-side process.env.GEMINI_API_KEY|
+|   - transactions (indexed, deduped)   |   +------------------------------------------+
+|   - udhaars (split bill receivables)  |
++---------------------------------------+
 ```
 
 ---
 
 ## 2. Tech Stack & External Dependencies
 
-All packages below are taken directly from `/package.json`.
-
-### 2.1 Runtime Dependencies
-| Package | Version | Purpose in Codebase |
-|---|---|---|
-| `react` / `react-dom` | `^19.0.1` | Core UI rendering and component state management |
-| `express` | `^4.21.2` | Backend HTTP server and `/api/*` REST router (`server.ts`, `api/index.ts`) |
-| `@google/genai` | `^2.4.0` | Official Google GenAI TypeScript SDK (`GoogleGenAI`, `Type` schemas) calling `gemini-2.5-flash` |
-| `html5-qrcode` | `^2.3.8` | Live rear-camera UPI QR scanning and fallback gallery QR image decoding (dynamically imported) |
-| `qrcode` | `^1.5.4` | Generates scannable PNG data-URL `upi://pay` QR codes for desktop checkout handoff |
-| `lucide-react` | `^0.546.0` | Crisp stroke icon library used across navigation, cards, modals, and status pills |
-| `motion` | `^12.23.24` | Installed motion dependency in `package.json` (UI currently uses CSS transitions/keyframes, `requestAnimationFrame`, and `IntersectionObserver` in `HardwarePrimitives.tsx` and `index.css`) |
-| `dotenv` | `^17.2.3` | Loads `.env` variables (`GEMINI_API_KEY`, `PORT`) on server startup (`import 'dotenv/config'`) |
-
-### 2.2 Build, Styling & Development Tooling
-| Package | Version | Purpose in Codebase |
-|---|---|---|
-| `vite` | `^8.3.0` | Frontend bundler, dev middleware (`middlewareMode: true`), and production static build |
-| `@vitejs/plugin-react` | `^6.1.1` | React Fast Refresh / JSX compilation in Vite |
-| `tailwindcss` / `@tailwindcss/vite` | `^4.3.3` | Utility-first styling (`@import "tailwindcss";` + custom `@variant dark` and CSS variables in `src/index.css`) |
-| `vite-plugin-pwa` | `^2.0.0` | Generates PWA manifest, registers Workbox Service Worker, and imports `/public/share-target-sw.js` |
-| `typescript` | `^7.0.2` | Static typing across client, server, and tests (`npm run lint` runs `tsc --noEmit`) |
-| `tsx` | `^4.21.0` | TypeScript runtime for local full-stack dev (`tsx server.ts`) and Node test runner |
-| `@types/express`, `@types/node`, `@types/qrcode` | `^4.17.21` / `^22.14.0` / `^1.5.6` | Type definitions |
-| `autoprefixer`, `esbuild` | `^10.4.21` / `^0.25.0` | CSS prefixing / JS bundling support |
-
-### 2.3 External Fonts & Browser APIs
-- **Google Fonts:** `Space Grotesk`, `IBM Plex Sans`, and `IBM Plex Mono` loaded in `index.html` and cached via Workbox `CacheFirst` rules.
-- **Native Browser APIs:** `localStorage`, `CacheStorage`, `ServiceWorker`, `BeforeInstallPromptEvent`, `Notification`, `SpeechRecognition`/`webkitSpeechRecognition`, `BarcodeDetector`, `navigator.clipboard`, `navigator.vibrate`, `IntersectionObserver`, `HTMLCanvasElement`, and `upi://pay` protocol deep links.
+| Layer | Technologies & Exact Packages (`package.json`) |
+|---|---|
+| **Frontend UI** | `react` (`^19.0.1`), `react-dom` (`^19.0.1`), `tailwindcss` / `@tailwindcss/vite` (`^4.3.3`), `lucide-react` (`^0.546.0`), `motion` (`^12.23.24`) |
+| **UPI & QR** | `html5-qrcode` (`^2.3.8`, dynamically imported for camera/gallery scanning), `qrcode` (`^1.5.4`, desktop payment handoff QRs) |
+| **PWA & Build** | `vite` (`^8.3.0`), `@vitejs/plugin-react` (`^6.1.1`), `vite-plugin-pwa` (`^2.0.0`, Workbox precaching + `public/share-target-sw.js`), `typescript` (`^7.0.2`), `tsx` (`^4.21.0`) |
+| **Backend Server** | `express` (`^4.21.2`), `dotenv` (`^17.2.3`), Node `crypto` (`scryptSync`, `timingSafeEqual`, `sha256`, `randomBytes`) |
+| **Database & Auth** | `mongoose` (`^9.x` / installed via `package.json`), `jsonwebtoken` (HS256 Bearer tokens) |
+| **GenAI SDK** | `@google/genai` (`^2.4.0`) targeting `gemini-2.5-flash` with `User-Agent: aistudio-build` |
 
 ---
 
-## 3. Client-Side Data Flow & State Management
+## 3. JWT Authentication & Security Flow
 
-BrokeNoMore intentionally avoids Redux, Zustand, or React Router in favor of a **single centralized root state container in `src/App.tsx`** with unidirectional data flow.
-
-### 3.1 Root State Architecture
-1. **Primary Financial State (`state: AppState`):**
-   - Initialized synchronously via `useState<AppState>(() => loadAppState())`.
-   - Automatically persisted to `localStorage['brokenomore_state_v2']` via `useEffect(() => saveAppState(state), [state])`.
-   - Contains: `profile`, `cards`, `merchantMemory`, `transactions`, `quests`, `aiAnalysis`, and `coolOffItems`.
-2. **Derived Computations (`useMemo`):**
-   - `currentMonthTxs` ← `getCurrentMonthTransactions(state.transactions)`
-   - `stats` ← `calculateBudgetStats(state.profile, currentMonthTxs)`
-   - `cardBalances` ← `calculateCardBalances(state.cards, currentMonthTxs, currentMonthRollovers)`
-   - `levelInfo` ← `calculateLevelInfo(state.profile.xp)`
-   - `unspentRolloverPreview` ← `calculateUnspentRolloverTotal(cardBalances)`
-   - `readyQuestsCount` ← active quests where `progress >= target`
-   - `unreadAlertsCount` ← alerts in `alertHistory` where `!read`
-3. **Ephemeral UI & Navigation State:**
-   - `activeTab: TabId` (`'dashboard' | 'summary' | 'ai-drop' | 'quests' | 'roast'`)
-   - Modal visibility toggles (`isSettingsOpen`, `isOnboardingOpen`, `isScanPayOpen`, `isStatementImportOpen`, `isNotificationsOpen`, `coverTargetCardId`, `scanPayCardId`)
-   - Async AI loading/error state (`isAnalyzingAi`, `aiError`), incoming share payloads (`sharedReceiptFile`, `sharedTextPayload`), active toast (`toast: ToastMessage | null`), and active low-balance Dynamic Island alert (`activeAlert: LowBalanceAlertItem | null`).
-4. **Independent Specialized Hooks:**
-   - `useTheme()` manages `light | dark` mode, DOM `.dark` class, `<meta name="theme-color">`, and `localStorage['brokenomore_theme']`.
-   - `usePWAInstall()` & `useOnlineStatus()` manage installability prompts, iOS detection, and online/offline listeners.
-
-### 3.2 Unidirectional Mutation Flow
 ```text
-User Action (Component)
-   │
-   ▼
-Callback Prop -> Handler in App.tsx (e.g., handleCompleteScanPay, handleAddExpenses)
-   │
-   ├── 1. Pure domain update (setState(prev => ...)) -> syncs to localStorage
-   ├── 2. Toast feedback (showToast with optional 5s Undo callback)
-   └── 3. Side-effect trigger (checkAndTriggerLowBalanceAlerts)
-            │
-            ├── Evaluates thresholds (<20% or <₹300; <5% or <=₹0)
-            ├── Checks monthly cooldown map (localStorage)
-            ├── Calls /api/ai/low-balance-nudge (or instant local fallback)
-            └── Updates alertHistory + displays LowBalanceIslandAlert + optional Push
+Client (React Memory)                    Express Server (/api/auth/*)              MongoDB (users)
+        |                                            |                                    |
+        |-- POST /api/auth/register {name,email,pw}->|                                    |
+        |                                            |-- Sanitize & block $ operators     |
+        |                                            |-- scryptSync(pw, random16B salt)   |
+        |                                            |-- Create User + 5 default Envelopes|
+        |                                            |----------------------------------->|
+        |<-- 201 { token (HS256 7d), user } ---------|                                    |
+        |   (stored strictly in JS memory,           |                                    |
+        |    never localStorage/sessionStorage)      |                                    |
+        |                                            |                                    |
+        |-- GET /api/analytics/distributions ------->|                                    |
+        |   Authorization: Bearer <token>            |-- requireAuth: jwt.verify(HS256)   |
+        |                                            |-- Scope $match { userId: oid } --->|
+        |<-- 200 { distribution } -------------------|<-- $facet daily/weekly/monthly ----|
 ```
 
----
-
-## 4. Persistence & Storage Strategy
-
-BrokeNoMore uses **zero server-side databases**. All persistence is client-side:
-
-| Storage Mechanism | Key / Cache Name | Data Stored | Lifecycle & Limits |
-|---|---|---|---|
-| `localStorage` | `brokenomore_state_v2` | Serialized `AppState` JSON (profile, cards, merchant VPA memory, transactions, quests, AI analysis, cool-off items) | Persists across reloads/sessions. Auto-migrated from legacy key `coinquest_ai_state_v1` on first load. Exportable/restorable via Settings JSON backup. |
-| `localStorage` | `coinquest_ai_state_v1` | Legacy v1 app state (read-only fallback) | Migrated into `brokenomore_state_v2` by `loadAppState()` if v2 is absent; cleared on full storage reset. |
-| `localStorage` | `brokenomore_theme` | `'light'` or `'dark'` | Read synchronously by inline script in `index.html` before React mounts to eliminate theme flash (FOUC). |
-| `localStorage` | `brokenomore_alerted_cycles` | JSON map `{ "${cardId}_${YYYY-MM}_${20pct|5pct}": true }` | Prevents duplicate low-balance alerts for the same card & severity tier within the same calendar month. |
-| `localStorage` | `brokenomore_nudge_history_v1` | JSON array of `LowBalanceAlertItem[]` (capped at 25 newest entries) | Powers `NotificationsDrawer` and HeaderBell unread badge. |
-| `localStorage` | `brokenomore_push_alerts_enabled` | `'true'` or `'false'` | User opt-in flag for native browser `Notification` dispatch alongside in-app Dynamic Island alerts. |
-| `CacheStorage` | `brokenomore-share-target-v1` | Ephemeral `/shared-receipt-payload` (binary image) or `/shared-text-payload` (text) | Written by `/public/share-target-sw.js` during `POST /share-target`, read once on mount by `App.tsx`, and immediately deleted after consumption. |
-| `CacheStorage` (Workbox) | Precache + `google-fonts-cache` + `gstatic-fonts-cache` | Static app shell (`js/css/html/svg/png/woff2`) and Google Fonts | Auto-updated via `registerType: 'autoUpdate'`; fonts cached `CacheFirst` up to 365 days. |
+- **Secret Boundaries:** `GEMINI_API_KEY` and `MONGODB_URI` reside exclusively in server-side `process.env` (never prefixed with `VITE_`). `JWT_SECRET` reads from `process.env.JWT_SECRET` with a 256-bit `crypto.randomBytes(32)` in-memory fallback so no literal secret is ever hardcoded.
+- **NoSQL Injection Defense:** All route handlers pass `req.body` through `hasNoSqlOperator()` (rejecting any `$` operator keys, `.` keys, or prototype-pollution keys) and coerce string/ObjectId parameters explicitly.
+- **Resource Ownership:** Every protected query, mutation, and aggregation pipeline filters strictly by `{ userId: new mongoose.Types.ObjectId(req.authUser.userId) }`.
 
 ---
 
-## 5. External Integrations & Deployment Architecture
+## 4. Retrieval-Augmented Transaction-Context (RAG) Pipeline
 
-### 5.1 Google Gemini API Integration
-- **SDK & Model:** `@google/genai` (`GoogleGenAI`) targeting `MODEL_NAME = 'gemini-2.5-flash'`.
-- **Security Boundary:** `GEMINI_API_KEY` is read strictly on the server via `process.env.GEMINI_API_KEY` (never exposed as `VITE_*`). All 7 AI endpoints enforce strict JSON Schema (`responseMimeType: 'application/json'` + `responseSchema`) so responses conform deterministically to TypeScript types.
-- **Input Sanitization & Guardrails:**
-  - Request body capped at `18mb` for PDF/receipt base64 payloads.
-  - Text parsing truncated to `4,000` chars; statement CSV/TXT truncated to `24,000` chars; financial analysis slices last `35` transactions; low-balance nudge slices last `8` transactions in that category.
-  - MIME types strictly allowlisted (`image/png`, `image/jpeg`, `image/webp` for receipts; `application/pdf` for PDF statements).
-  - Centralized `classifyGeminiError()` translates quota (`429`), auth (`403`), model (`502`), and missing-key (`503`) failures into clean user-facing JSON errors.
+Every `/api/ai/*` endpoint runs through a 4-stage pipeline before returning a response:
 
-### 5.2 UPI Ecosystem Integration (Client-Side)
-- **Inbound:** Parses standard NPCI `upi://pay?pa=...&pn=...&mc=...&am=...` QR payloads or bare VPAs via camera (`html5-qrcode`), image upload (`BarcodeDetector` / `html5-qrcode`), or manual paste.
-- **Outbound:** Generates standards-compliant `upi://pay` deep links (`pa`, `pn`, `am`, `cu=INR`, `tn`) and desktop-scannable QR PNG data URLs (`qrcode`) so users complete actual money transfers inside Google Pay, PhonePe, or Paytm.
+1. **Stage 1 — Context Retrieval (`server/services/ragContext.ts`):**
+   - `optionalAuth` inspects the `Authorization: Bearer` header.
+   - If authenticated and `MONGODB_URI` is active, `retrieveUserRagContext()` executes a parallel `Promise.all` fetch against MongoDB (`UserModel`, active `EnvelopeModel`, last 30 `TransactionModel` docs + current-month totals, and unsettled `UdhaarModel` receivables).
+   - It computes real-time envelope utilization %, daily burn rate, remaining days until payday, and pending Udhaar totals, formatting a structured `promptContextText` grounding block.
+   - In local-first/unauthenticated mode, it normalizes the structured client payload into the exact same `RagContextBundle` shape so downstream stages behave identically.
+2. **Stage 2 — Grounded Gemini 2.5 Flash Inference:**
+   - Injects `rag.promptContextText` (and for affordability checks, the exact `CashFlowProjection` JSON) into `ai.models.generateContent({ model: 'gemini-2.5-flash', config: { responseMimeType: 'application/json', responseSchema } })`.
+   - Wraps the call in `withTimeout(..., 18_000)` to guarantee responsiveness well inside Vercel's 30-second serverless limit.
+3. **Stage 3 — Runtime JSON Schema Validation & Sanitization (`server/services/aiGuardrails.ts`):**
+   - Strips markdown fences, parses JSON safely, and verifies required keys, finite positive numbers, allowed `ExpenseCategory` enums, and non-empty strings.
+   - For bank statements, `sanitizeAndDedupeStatementTransactions()` rejects malformed/impossible calendar dates (e.g., Feb 31), non-positive amounts, and duplicate `(date, normalizedMerchant, amount)` rows via SHA-256 `dedupeHash`.
+4. **Stage 4 — Deterministic Rule-Based Fallback (`server/services/ruleFallbacks.ts`):**
+   - If Gemini errors, times out, returns malformed JSON, fails schema validation, or `GEMINI_API_KEY` is unconfigured, the route seamlessly executes deterministic math/regex fallbacks (rule-based low-balance nudges, exact cash-flow affordability verdicts, regex Hinglish/CSV parsers, and VPA/keyword merchant classifiers) and returns HTTP `200` with `source: 'fallback'`.
 
-### 5.3 Deployment Architecture (Local vs. Vercel vs. Standalone Node)
-- **Local Development (`npm run dev` -> `tsx server.ts`):**
-  - Condition: `!process.env.VERCEL && process.env.NODE_ENV !== 'production'`.
-  - Runs Express on `0.0.0.0:3000` with Vite mounted via `createViteServer({ server: { middlewareMode: true, hmr: false }, appType: 'spa' })`.
-- **Vercel Production (`vercel.json` + `api/index.ts`):**
-  - Build command: `npm run build` (`vite build` outputs static bundle + PWA assets to `dist/`).
-  - Serverless function: `api/index.ts` re-exports the default Express `app` from `../server` with `maxDuration: 30` seconds.
-  - Rewrites order:
-    1. `/api/(.*)` → `/api/index.ts` (guarantees JSON responses for `/api/health` and `/api/ai/*`, never SPA HTML)
-    2. `/((?!api(?:/|$)).*)` → `/index.html` (SPA client fallback)
-  - Note: In `server.ts`, Vite middleware and `app.listen()` are skipped when `process.env.VERCEL` is set, preventing cold-start crashes.
-- **Standalone Production Node (`NODE_ENV=production` without `VERCEL`):**
-  - `server.ts` serves static files from `dist/` and falls back to `dist/index.html` for non-API routes on `process.env.PORT || 3000`.
+---
 
-### 5.4 PWA & Web Share Target Flow
-- `vite-plugin-pwa` generates the Web App Manifest (`standalone` display, `portrait-primary`, theme `#FAF8F5`, maskable & standard icons, `share_target` pointing to `POST /share-target` with `multipart/form-data` accepting `image/*` files and `title`/`text`/`url`).
-- Workbox injects `importScripts: ['/share-target-sw.js']`. When a user shares a GPay/PhonePe screenshot or Swiggy SMS into the installed BrokeNoMore PWA, `share-target-sw.js` intercepts the `POST`, caches the payload in `brokenomore-share-target-v1`, and redirects (`303`) to `/?share_target=receipt` or `/?share_target=text`, which `App.tsx` consumes on load and routes straight into `AiDropTab`.
+## 5. Persistence Strategy & Vercel Deployment Architecture
+
+### 5.1 Dual-Mode Persistence
+- **Cloud MongoDB (via Mongoose):** Activated when `MONGODB_URI` is provided; uses a cached global connection pool (`globalThis.__brokenomoreMongooseCache`) across warm Vercel serverless invocations.
+- **Local-First Browser Storage (PWA Offline Ready):**
+  - `localStorage['brokenomore_state_v2']`: Primary `AppState` (auto-migrated from `coinquest_ai_state_v1`).
+  - `localStorage['brokenomore_theme']`: `'light' | 'dark'` (read pre-mount by `index.html` to prevent FOUC).
+  - `localStorage['brokenomore_alerted_cycles']`, `brokenomore_nudge_history_v1`, `brokenomore_push_alerts_enabled`: Low-balance bestie alert cooldowns, history (cap 25), and push preference.
+  - `CacheStorage['brokenomore-share-target-v1']`: Ephemeral receipt/text payloads captured by `public/share-target-sw.js` during `POST /share-target`.
+
+### 5.2 Deployment Topology (`vercel.json`, `api/index.ts`, `server.ts`)
+- **Vercel Production:**
+  - `npm run build` outputs static bundle + Workbox SW + manifest to `dist/`.
+  - `vercel.json` sets `api/index.ts` `maxDuration: 30` and enforces rewrite order:
+    1. `/api/(.*)` → `/api/index.ts` (Express `app` exported synchronously; Vite middleware is never imported on Vercel because `process.env.VERCEL` is truthy).
+    2. `/((?!api(?:/|$)).*)` → `/index.html` (SPA catch-all).
+- **Local Development (`npm run dev`):**
+  - `tsx server.ts` listens on `0.0.0.0:3000`, mounts Vite in `middlewareMode: true` (`hmr: false`, `ws: false`) alongside a lightweight no-WebSocket `/@vite/client` dev shim that preserves CSS injection without port-24678 WebSocket errors.

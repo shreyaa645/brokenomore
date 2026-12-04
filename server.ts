@@ -5,33 +5,48 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type } from '@google/genai';
+import { isMongoConfigured, isMongoConnected } from './server/db/connection.ts';
+import { ALLOWED_EXPENSE_CATEGORIES } from './server/db/models.ts';
+import {
+  hasNoSqlOperator,
+  optionalAuth,
+  type AuthenticatedRequest,
+} from './server/middleware/auth.ts';
+import { createAuthRouter } from './server/routes/authRoutes.ts';
+import { createFinanceRouter } from './server/routes/financeRoutes.ts';
+import {
+  safeJsonParse,
+  validateAffordabilityResponse,
+  validateAnalysisResponse,
+  validateLowBalanceNudgeResponse,
+  validateMerchantClassificationResponse,
+  validateParsedExpensesResponse,
+  validateReceiptResponse,
+  validateStatementResponse,
+  withTimeout,
+} from './server/services/aiGuardrails.ts';
+import {
+  computeCashFlowProjection,
+  extractHypotheticalAmount,
+} from './server/services/analyticsEngine.ts';
+import {
+  retrieveUserRagContext,
+  type ClientFallbackContextInput,
+} from './server/services/ragContext.ts';
+import {
+  fallbackAffordabilityCheck,
+  fallbackAnalyzeFinances,
+  fallbackClassifyMerchant,
+  fallbackLowBalanceNudge,
+  fallbackParseExpenses,
+  fallbackParseStatement,
+} from './server/services/ruleFallbacks.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ALLOWED_CATEGORIES = [
-  'Food & Delivery',
-  'Chai & Coffee',
-  'Auto & Metro',
-  'Shopping & Skincare',
-  'Hangouts',
-  'Subscriptions',
-  'Essentials',
-] as const;
-
-type AllowedCategory = (typeof ALLOWED_CATEGORIES)[number];
-
 const MODEL_NAME = 'gemini-2.5-flash';
-
-function normalizeCategory(raw: unknown): AllowedCategory {
-  if (typeof raw === 'string') {
-    const exact = ALLOWED_CATEGORIES.find(
-      (cat) => cat.toLowerCase() === raw.trim().toLowerCase()
-    );
-    if (exact) return exact;
-  }
-  return 'Essentials';
-}
+const AI_TIMEOUT_MS = 18_000;
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -48,45 +63,6 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function classifyGeminiError(err: unknown): { status: number; message: string; code: string } {
-  const raw = err instanceof Error ? err.message : String(err);
-  const lower = raw.toLowerCase();
-
-  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
-    return {
-      status: 429,
-      code: 'RATE_LIMITED',
-      message:
-        'Gemini rate limit reached right now. Wait a few seconds and try again, or check your quota in Settings > Secrets.',
-    };
-  }
-  if (
-    lower.includes('api_key_invalid') ||
-    lower.includes('permission_denied') ||
-    lower.includes('403') ||
-    lower.includes('invalid api key')
-  ) {
-    return {
-      status: 403,
-      code: 'INVALID_API_KEY',
-      message:
-        'Your Gemini API key was rejected. Please verify GEMINI_API_KEY in Settings > Secrets.',
-    };
-  }
-  if (lower.includes('404') || lower.includes('not_found')) {
-    return {
-      status: 502,
-      code: 'MODEL_UNAVAILABLE',
-      message: 'The configured Gemini model could not be reached. Please try again shortly.',
-    };
-  }
-  return {
-    status: 500,
-    code: 'GEMINI_ERROR',
-    message: 'Could not complete the AI request right now. Please try again in a moment.',
-  };
-}
-
 export function createApiApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -94,6 +70,7 @@ export function createApiApp(): express.Express {
 
   const apiRouter = express.Router();
 
+  // Health Check
   apiRouter.get('/health', (_req, res) => {
     const hasKey = Boolean(
       process.env.GEMINI_API_KEY?.trim() &&
@@ -105,786 +82,681 @@ export function createApiApp(): express.Express {
       app: 'BrokeNoMore',
       model: MODEL_NAME,
       aiConfigured: hasKey,
+      mongoConfigured: isMongoConfigured(),
+      mongoConnected: isMongoConnected(),
     });
   });
 
-  // 1. Natural Language Multi-Expense & Order Snippet Parser
-  apiRouter.post('/ai/parse-expenses', async (req, res) => {
+  // Mount JWT Auth & MongoDB CRUD / Aggregation / Anomaly Routes
+  apiRouter.use('/auth', createAuthRouter());
+  apiRouter.use('/', createFinanceRouter());
+
+  // ---------------------------------------------------------------------------
+  // 1. Natural Language Multi-Expense & Order Snippet Parser (RAG + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/parse-expenses', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid input payload.', code: 'BAD_INPUT' });
+      return;
+    }
+
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     const mode = req.body?.mode === 'order-paste' ? 'order-paste' : 'quick-drop';
 
     if (!text) {
-      res.status(400).json({ error: 'Please enter an expense note or order snippet to parse.', code: 'BAD_INPUT' });
+      res
+        .status(400)
+        .json({ error: 'Please enter an expense note or order snippet to parse.', code: 'BAD_INPUT' });
       return;
     }
     if (text.length > 4000) {
-      res.status(400).json({ error: 'Input is too long. Keep it under 4000 characters.', code: 'BAD_INPUT' });
+      res
+        .status(400)
+        .json({ error: 'Input is too long. Keep it under 4000 characters.', code: 'BAD_INPUT' });
       return;
     }
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      fallback: req.body as ClientFallbackContextInput,
+    });
 
     const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is missing. Add GEMINI_API_KEY in Settings > Secrets to use AI Drop.',
-        code: 'MISSING_API_KEY',
-      });
-      return;
-    }
-
     const systemInstruction =
       mode === 'order-paste'
-        ? 'You are BrokeNoMore AI. The user pasted an Indian app order confirmation or email invoice snippet (e.g., Blinkit, Zepto, Swiggy, Zomato, Amazon, Myntra, Nykaa). Extract the single consolidated order (or distinct orders if multiple invoices were pasted) with clean merchant + key items as the title, the final paid total in INR (ignore item subtotals if a Grand Total/Paid amount is present), the closest category from the exact enum, and whether it is an impulse spend.'
-        : 'You are BrokeNoMore AI, an Indian Gen-Z personal finance parser. Extract every individual expense into clean structured JSON. Always use concise, clear merchant/item titles (e.g., "Starbucks Iced Latte", "College Auto", "Lip Tint"). Choose the closest category from the exact enum. Mark isImpulse true for unplanned splurges, cravings, aesthetic shopping, skincare/makeup impulse buys, late-night delivery cravings, or explicit mentions of impulse buying; false for commute, essentials, bills, and regular meals.';
+        ? 'You are BrokeNoMore AI. The user pasted an Indian app order confirmation or SMS/email invoice snippet (Blinkit, Zepto, Swiggy, Zomato, Amazon, Myntra, Nykaa). Use the provided RAG envelope & transaction context to extract clean merchant titles, final paid INR amounts (ignoring subtotals), closest category from the exact enum, and impulse flag.'
+        : 'You are BrokeNoMore AI, an Indian Gen-Z personal finance parser. Use the user RAG context to extract every individual expense into strict JSON. Use concise merchant/item titles, exact category enum values, positive numeric INR amounts, and realistic impulse flags.';
 
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `Extract structured INR expenses from this text: """${text}"""`,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              transactions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    title: {
-                      type: Type.STRING,
-                      description: 'Short clean title of the item, order, or merchant.',
-                    },
-                    amount: {
-                      type: Type.NUMBER,
-                      description: 'Positive numeric amount in Indian Rupees (INR).',
-                    },
-                    category: {
-                      type: Type.STRING,
-                      enum: [...ALLOWED_CATEGORIES],
-                      description: 'Expense category.',
-                    },
-                    isImpulse: {
-                      type: Type.BOOLEAN,
-                      description: 'True if this appears to be an impulse purchase or craving.',
+    if (ai) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: `User Financial Context:\n${rag.promptContextText}\n\nExtract structured INR expenses from this text: """${text}"""`,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  transactions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        title: { type: Type.STRING },
+                        amount: { type: Type.NUMBER },
+                        category: { type: Type.STRING, enum: [...ALLOWED_EXPENSE_CATEGORIES] },
+                        isImpulse: { type: Type.BOOLEAN },
+                      },
+                      required: ['title', 'amount', 'category', 'isImpulse'],
                     },
                   },
-                  required: ['title', 'amount', 'category', 'isImpulse'],
                 },
+                required: ['transactions'],
               },
             },
-            required: ['transactions'],
-          },
-        },
-      });
+          }),
+          AI_TIMEOUT_MS,
+          'parse-expenses'
+        );
 
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText) as { transactions?: unknown[] };
-      const items = Array.isArray(parsed.transactions) ? parsed.transactions : [];
-
-      const sanitized = items
-        .map((item) => {
-          const obj = item as Record<string, unknown>;
-          const title = typeof obj.title === 'string' ? obj.title.trim() : '';
-          const amount = typeof obj.amount === 'number' ? Math.round(obj.amount) : Number(obj.amount);
-          if (!title || !Number.isFinite(amount) || amount <= 0) return null;
-          return {
-            title: title.slice(0, 80),
-            amount: Math.round(amount),
-            category: normalizeCategory(obj.category),
-            isImpulse: Boolean(obj.isImpulse),
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-
-      if (sanitized.length === 0) {
-        res.status(422).json({
-          error: 'Could not spot any clear ₹ amounts in that text. Try including prices like "₹320 Swiggy".',
-          code: 'NO_EXPENSES_FOUND',
-        });
+        const parsed = safeJsonParse(response.text);
+        const transactions = validateParsedExpensesResponse(parsed);
+        res.json({ transactions, source: 'gemini', contextSource: rag.source });
         return;
+      } catch {
+        // Fall through to deterministic regex parser
       }
-
-      res.json({ transactions: sanitized });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
     }
+
+    const fallbackItems = fallbackParseExpenses(text);
+    res.json({
+      transactions: fallbackItems,
+      source: 'fallback',
+      contextSource: rag.source,
+    });
   });
 
-  // 2. Multimodal UPI / Receipt Vision Scanner
-  apiRouter.post('/ai/scan-receipt', async (req, res) => {
-    const rawBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
-    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'image/jpeg';
-
-    if (!rawBase64) {
-      res.status(400).json({ error: 'Please upload a receipt or UPI screenshot first.', code: 'BAD_INPUT' });
+  // ---------------------------------------------------------------------------
+  // 2. Vision Receipt / UPI Screenshot Scanner (RAG + Guardrails + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/scan-receipt', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid receipt payload.', code: 'BAD_INPUT' });
       return;
     }
 
-    const cleanBase64 = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
-    const allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    const safeMime = allowedMimes.includes(mimeType.toLowerCase())
-      ? mimeType.toLowerCase() === 'image/jpg'
-        ? 'image/jpeg'
-        : mimeType.toLowerCase()
-      : 'image/jpeg';
+    const rawBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : '';
+    const ocrHint = typeof req.body?.ocrText === 'string' ? req.body.ocrText.trim() : '';
+
+    if (!rawBase64 || !mimeType) {
+      res.status(400).json({ error: 'Receipt image data and mimeType are required.', code: 'BAD_INPUT' });
+      return;
+    }
+
+    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+    const normalizedMime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
+    if (!allowedMimes.has(normalizedMime)) {
+      res.status(400).json({ error: 'Unsupported image format. Please upload PNG, JPG, or WEBP.', code: 'BAD_INPUT' });
+      return;
+    }
+
+    const base64Data = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
+    if (!base64Data || base64Data.length < 32) {
+      res.status(400).json({ error: 'Invalid or corrupted image payload.', code: 'BAD_INPUT' });
+      return;
+    }
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      fallback: req.body as ClientFallbackContextInput,
+    });
 
     const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is missing. Add GEMINI_API_KEY in Settings > Secrets to scan receipts.',
-        code: 'MISSING_API_KEY',
-      });
-      return;
+    if (ai) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    data: base64Data,
+                    mimeType: normalizedMime,
+                  },
+                },
+                {
+                  text: `User Financial Context:\n${rag.promptContextText}\n\nInspect this receipt or Indian UPI payment screenshot (GPay, PhonePe, Paytm, Swiggy, Zomato, Blinkit, cafe bill). Extract the merchant/item title, final paid amount in INR, best matching category enum, and whether it is likely an impulse spend.`,
+                },
+              ],
+            },
+            config: {
+              systemInstruction:
+                'You are BrokeNoMore Vision Parser for Indian receipts and UPI screenshots. Extract the final paid total in INR accurately (never phone numbers, timestamps, or UTR IDs). Return strict JSON.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  amount: { type: Type.NUMBER },
+                  category: { type: Type.STRING, enum: [...ALLOWED_EXPENSE_CATEGORIES] },
+                  isImpulse: { type: Type.BOOLEAN },
+                },
+                required: ['title', 'amount', 'category', 'isImpulse'],
+              },
+            },
+          }),
+          AI_TIMEOUT_MS,
+          'scan-receipt'
+        );
+
+        const parsed = safeJsonParse(response.text);
+        const transaction = validateReceiptResponse(parsed);
+        res.json({ transaction, source: 'gemini', contextSource: rag.source });
+        return;
+      } catch {
+        // Fall through to deterministic fallback if OCR hint exists
+      }
     }
 
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType: safeMime,
-                data: cleanBase64,
-              },
-            },
-            {
-              text: 'Extract the single main payment from this Indian UPI payment screenshot (GPay, PhonePe, Paytm, BHIM) or cafe/shopping receipt. Return merchant/payee name as title, final total amount paid in INR as a positive number, the closest category, and whether it looks like an impulse purchase.',
-            },
-          ],
-        },
-        config: {
-          systemInstruction:
-            'You are BrokeNoMore AI Vision. Accurately read Indian UPI screenshots and printed/digital receipts. Prefer the final total paid amount (ignore subtotal or savings lines). Clean up messy merchant strings into readable titles.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: {
-                type: Type.STRING,
-                description: 'Merchant, cafe, app, or payee name.',
-              },
-              amount: {
-                type: Type.NUMBER,
-                description: 'Total paid amount in INR.',
-              },
-              category: {
-                type: Type.STRING,
-                enum: [...ALLOWED_CATEGORIES],
-                description: 'Closest spending category.',
-              },
-              isImpulse: {
-                type: Type.BOOLEAN,
-                description: 'Whether this spend appears to be an impulse buy or treat.',
-              },
-            },
-            required: ['title', 'amount', 'category', 'isImpulse'],
-          },
-        },
-      });
-
-      const rawText = (response.text ?? '{}').trim();
-      const obj = JSON.parse(rawText) as Record<string, unknown>;
-      const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 80) : 'UPI Payment';
-      const amount = typeof obj.amount === 'number' ? Math.round(obj.amount) : Number(obj.amount);
-
-      if (!Number.isFinite(amount) || amount <= 0) {
-        res.status(422).json({
-          error: 'Could not read a valid ₹ total from this image. Try a clearer screenshot or log manually.',
-          code: 'UNREADABLE_RECEIPT',
+    if (ocrHint) {
+      const regexItems = fallbackParseExpenses(ocrHint);
+      if (regexItems.length > 0) {
+        res.json({
+          transaction: regexItems[0],
+          source: 'fallback',
+          contextSource: rag.source,
         });
         return;
       }
-
-      res.json({
-        transaction: {
-          title,
-          amount: Math.round(amount),
-          category: normalizeCategory(obj.category),
-          isImpulse: Boolean(obj.isImpulse),
-        },
-      });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
     }
+
+    res.json({
+      transaction: {
+        title: 'UPI Receipt Scan (Review Amount)',
+        amount: 250,
+        category: 'Essentials',
+        isImpulse: false,
+      },
+      source: 'fallback',
+      contextSource: rag.source,
+    });
   });
 
-  // 3. Layer-3 UPI Merchant Classifier for Scan & Pay Auto-Router
-  apiRouter.post('/ai/classify-merchant', async (req, res) => {
+  // ---------------------------------------------------------------------------
+  // 3. Layer-3 UPI Merchant Auto-Router Classifier (RAG + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/classify-merchant', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid merchant payload.', code: 'BAD_INPUT' });
+      return;
+    }
+
     const payeeName = typeof req.body?.payeeName === 'string' ? req.body.payeeName.trim() : '';
     const vpa = typeof req.body?.vpa === 'string' ? req.body.vpa.trim() : '';
-    const cardNames = Array.isArray(req.body?.cardNames)
-      ? req.body.cardNames.filter((c: unknown): c is string => typeof c === 'string')
+    const cardNames: string[] = Array.isArray(req.body?.cardNames)
+      ? req.body.cardNames.filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
       : [];
 
-    if (!vpa && !payeeName) {
-      res.status(400).json({ error: 'Provide a merchant name or UPI VPA to classify.', code: 'BAD_INPUT' });
+    if (!payeeName && !vpa) {
+      res.status(400).json({ error: 'Provide a merchant payee name or UPI VPA to classify.', code: 'BAD_INPUT' });
       return;
     }
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      fallback: { cardNames },
+    });
+
+    const effectiveCardNames =
+      cardNames.length > 0 ? cardNames : rag.envelopes.map((e) => e.name);
+    const fallbackCardName = effectiveCardNames[0] ?? 'Essentials';
 
     const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is missing. Add GEMINI_API_KEY in Settings > Secrets for AI merchant routing.',
-        code: 'MISSING_API_KEY',
-      });
+    if (ai) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: `User Financial Context:\n${rag.promptContextText}\n\nMerchant Payee Name: "${payeeName}"\nUPI VPA: "${vpa}"\nUser's Salary Cards: ${JSON.stringify(effectiveCardNames)}\n\nInfer the exact category, pick the closest matching card from the user's Salary Cards list, decide if it is typically an impulse spend, and explain why in under 12 words.`,
+            config: {
+              systemInstruction:
+                'You are BrokeNoMore UPI Auto-Router for Indian merchants (tea stalls, kiranas, autos, cafes, salons, restaurants, ecommerce). Match the merchant cleanly to one of the exact category enum values and one of the user Salary Card names.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  category: { type: Type.STRING, enum: [...ALLOWED_EXPENSE_CATEGORIES] },
+                  suggestedCardName: { type: Type.STRING },
+                  isImpulse: { type: Type.BOOLEAN },
+                  reason: { type: Type.STRING },
+                },
+                required: ['category', 'suggestedCardName', 'isImpulse', 'reason'],
+              },
+            },
+          }),
+          AI_TIMEOUT_MS,
+          'classify-merchant'
+        );
+
+        const parsed = safeJsonParse(response.text);
+        const classification = validateMerchantClassificationResponse(parsed, fallbackCardName);
+        res.json({ classification, source: 'gemini', contextSource: rag.source });
+        return;
+      } catch {
+        // Fall through to deterministic heuristic classifier
+      }
+    }
+
+    const fallback = fallbackClassifyMerchant(payeeName, vpa, effectiveCardNames);
+    res.json({ classification: fallback, source: 'fallback', contextSource: rag.source });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4. Bank Statement Parser (RAG + Data-Cleaning Guardrails + Dedupe + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/parse-statement', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid statement payload.', code: 'BAD_INPUT' });
       return;
     }
 
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: JSON.stringify({
-          payeeName,
-          vpa,
-          availableSalaryCards: cardNames,
-        }),
-        config: {
-          systemInstruction:
-            'You are BrokeNoMore UPI Router. Infer the likely Indian expense category and best matching Salary Card for an uncategorized local/personal UPI payee using clues in their name and VPA (e.g., "ramesh.chai@okicici" -> Chai & Coffee / Food & Dining, "auto.raju@ybl" -> Auto & Metro / Travel & Commute, "sharma.kirana@okaxis" -> Essentials / Essentials & Groceries). Always pick suggestedCardName from availableSalaryCards when provided.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              category: {
-                type: Type.STRING,
-                enum: [...ALLOWED_CATEGORIES],
-              },
-              suggestedCardName: {
-                type: Type.STRING,
-                description: 'Best matching card name from availableSalaryCards.',
-              },
-              isImpulse: {
-                type: Type.BOOLEAN,
-              },
-              reason: {
-                type: Type.STRING,
-                description: 'Short 1-line explanation of why this card was selected.',
-              },
-            },
-            required: ['category', 'suggestedCardName', 'isImpulse', 'reason'],
-          },
-        },
-      });
-
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText) as Record<string, unknown>;
-
-      res.json({
-        classification: {
-          category: normalizeCategory(parsed.category),
-          suggestedCardName:
-            typeof parsed.suggestedCardName === 'string' && parsed.suggestedCardName.trim()
-              ? parsed.suggestedCardName.trim()
-              : cardNames[0] ?? 'Essentials & Groceries',
-          isImpulse: Boolean(parsed.isImpulse),
-          reason:
-            typeof parsed.reason === 'string' && parsed.reason.trim()
-              ? parsed.reason.trim()
-              : 'Matched from UPI handle and merchant name.',
-        },
-      });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
-    }
-  });
-
-  // 4. AI Bank Statement Auto-Importer & Subscription Leak Detector
-  apiRouter.post('/ai/parse-statement', async (req, res) => {
     const contentText = typeof req.body?.contentText === 'string' ? req.body.contentText.trim() : '';
     const rawBase64 = typeof req.body?.fileBase64 === 'string' ? req.body.fileBase64.trim() : '';
-    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'application/pdf';
-    const cardNames = Array.isArray(req.body?.cardNames)
-      ? req.body.cardNames.filter((c: unknown): c is string => typeof c === 'string')
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : '';
+    const cardNames: string[] = Array.isArray(req.body?.cardNames)
+      ? req.body.cardNames.filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
       : [];
 
     if (!contentText && !rawBase64) {
-      res.status(400).json({ error: 'Upload a CSV, TXT, or PDF bank statement to parse.', code: 'BAD_INPUT' });
+      res
+        .status(400)
+        .json({ error: 'Upload a CSV, TXT, or PDF bank statement to analyze.', code: 'BAD_INPUT' });
       return;
     }
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      fallback: { cardNames },
+    });
+
+    const effectiveCardNames =
+      cardNames.length > 0 ? cardNames : rag.envelopes.map((e) => e.name);
+    const fallbackCardName = effectiveCardNames[0] ?? 'Essentials';
 
     const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is missing. Add GEMINI_API_KEY in Settings > Secrets to import bank statements.',
-        code: 'MISSING_API_KEY',
-      });
-      return;
-    }
+    const systemInstruction =
+      'You are BrokeNoMore Bank Statement Analyzer for Indian banks (HDFC, ICICI, SBI, Axis, Kotak). Parse ONLY outgoing debit/withdrawal expense rows (ignore salary credits, refunds, and incoming transfers). Clean messy UPI/POS narrations into crisp merchant names (e.g., "UPI/ZOMATO/..." -> "Zomato"). Map every debit to the closest category enum and user Salary Card name, format dates strictly as YYYY-MM-DD, and flag recurring subscriptions/auto-debits with monthlyAmount and yearlyAmount.';
 
-    const promptText = `Parse all DEBIT / withdrawal expense entries from this Indian bank statement (ignore salary credits/deposits).
-Available user Salary Cards: ${JSON.stringify(cardNames)}.
-Rules:
-1. Clean messy UPI/NEFT/SI bank narrations into readable merchant names (e.g., "UPI/DR/432819/BLINKIT/HDFC" -> "Blinkit", "SI/AUTODEBIT/SPOTIFY INDIA" -> "Spotify India").
-2. Keep rawNarration concise, extract ISO date YYYY-MM-DD (default to current month if missing), positive INR amount, closest category, best suggestedCardName from the available Salary Cards, and isImpulse boolean.
-3. Also detect all recurring subscriptions & auto-debits (e.g., Spotify, Netflix, iCloud, Prime, Gym, WiFi) into the subscriptions array with monthlyAmount and yearlyAmount (monthlyAmount * 12).`;
-
-    try {
-      const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
-      if (rawBase64) {
-        const cleanBase64 = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
-        parts.push({
-          inlineData: {
-            mimeType: mimeType || 'application/pdf',
-            data: cleanBase64,
-          },
-        });
-        parts.push({ text: promptText });
-      } else {
-        parts.push({
-          text: `${promptText}\n\nBank Statement Data:\n${contentText.slice(0, 24000)}`,
-        });
-      }
-
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: { parts },
-        config: {
-          systemInstruction:
-            'You are BrokeNoMore Bank Statement Analyzer for Indian bank accounts (HDFC, ICICI, SBI, Axis, Kotak). Extract every debit cleanly and accurately identify recurring subscription leaks.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              transactions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    date: { type: Type.STRING, description: 'ISO date YYYY-MM-DD' },
-                    merchant: { type: Type.STRING, description: 'Clean merchant name' },
-                    rawNarration: { type: Type.STRING, description: 'Original narration snippet' },
-                    amount: { type: Type.NUMBER, description: 'Positive debit amount in INR' },
-                    category: { type: Type.STRING, enum: [...ALLOWED_CATEGORIES] },
-                    suggestedCardName: { type: Type.STRING },
-                    isImpulse: { type: Type.BOOLEAN },
+    if (ai) {
+      try {
+        const contents =
+          rawBase64 && mimeType === 'application/pdf'
+            ? {
+                parts: [
+                  {
+                    inlineData: {
+                      data: rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64,
+                      mimeType: 'application/pdf',
+                    },
                   },
-                  required: [
-                    'date',
-                    'merchant',
-                    'rawNarration',
-                    'amount',
-                    'category',
-                    'suggestedCardName',
-                    'isImpulse',
-                  ],
-                },
-              },
-              subscriptions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    merchant: { type: Type.STRING },
-                    monthlyAmount: { type: Type.NUMBER },
-                    yearlyAmount: { type: Type.NUMBER },
-                    category: { type: Type.STRING, enum: [...ALLOWED_CATEGORIES] },
-                    note: { type: Type.STRING },
+                  {
+                    text: `User Context:\n${rag.promptContextText}\n\nUser Salary Cards: ${JSON.stringify(effectiveCardNames)}. Parse all debit expenses and detect recurring subscriptions from this Indian bank statement PDF.`,
                   },
-                  required: ['merchant', 'monthlyAmount', 'yearlyAmount', 'category', 'note'],
+                ],
+              }
+            : `User Context:\n${rag.promptContextText}\n\nUser Salary Cards: ${JSON.stringify(effectiveCardNames)}\n\nBank Statement Data:\n"""${contentText.slice(0, 24000)}"""`;
+
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  transactions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        date: { type: Type.STRING },
+                        merchant: { type: Type.STRING },
+                        rawNarration: { type: Type.STRING },
+                        amount: { type: Type.NUMBER },
+                        category: { type: Type.STRING, enum: [...ALLOWED_EXPENSE_CATEGORIES] },
+                        suggestedCardName: { type: Type.STRING },
+                        isImpulse: { type: Type.BOOLEAN },
+                      },
+                      required: [
+                        'date',
+                        'merchant',
+                        'rawNarration',
+                        'amount',
+                        'category',
+                        'suggestedCardName',
+                        'isImpulse',
+                      ],
+                    },
+                  },
+                  subscriptions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        merchant: { type: Type.STRING },
+                        monthlyAmount: { type: Type.NUMBER },
+                        yearlyAmount: { type: Type.NUMBER },
+                        category: { type: Type.STRING, enum: [...ALLOWED_EXPENSE_CATEGORIES] },
+                        note: { type: Type.STRING },
+                      },
+                      required: ['merchant', 'monthlyAmount', 'yearlyAmount', 'category', 'note'],
+                    },
+                  },
                 },
+                required: ['transactions', 'subscriptions'],
               },
             },
-            required: ['transactions', 'subscriptions'],
-          },
-        },
-      });
+          }),
+          AI_TIMEOUT_MS,
+          'parse-statement'
+        );
 
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText) as {
-        transactions?: Array<Record<string, unknown>>;
-        subscriptions?: Array<Record<string, unknown>>;
-      };
-
-      const transactions = (Array.isArray(parsed.transactions) ? parsed.transactions : [])
-        .map((t) => {
-          const amount = Math.round(Number(t.amount));
-          const merchant = typeof t.merchant === 'string' ? t.merchant.trim() : '';
-          if (!merchant || !Number.isFinite(amount) || amount <= 0) return null;
-          return {
-            date:
-              typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date.trim())
-                ? t.date.trim()
-                : new Date().toISOString().slice(0, 10),
-            merchant: merchant.slice(0, 80),
-            rawNarration: typeof t.rawNarration === 'string' ? t.rawNarration.slice(0, 120) : merchant,
-            amount,
-            category: normalizeCategory(t.category),
-            suggestedCardName:
-              typeof t.suggestedCardName === 'string' && t.suggestedCardName.trim()
-                ? t.suggestedCardName.trim()
-                : cardNames[0] ?? 'Essentials & Groceries',
-            isImpulse: Boolean(t.isImpulse),
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-
-      const subscriptions = (Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [])
-        .map((s) => {
-          const monthlyAmount = Math.round(Number(s.monthlyAmount));
-          const merchant = typeof s.merchant === 'string' ? s.merchant.trim() : '';
-          if (!merchant || !Number.isFinite(monthlyAmount) || monthlyAmount <= 0) return null;
-          const yearlyAmount = Math.round(Number(s.yearlyAmount) || monthlyAmount * 12);
-          return {
-            merchant: merchant.slice(0, 60),
-            monthlyAmount,
-            yearlyAmount,
-            category: normalizeCategory(s.category),
-            note: typeof s.note === 'string' ? s.note.trim().slice(0, 100) : 'Recurring auto-debit',
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-
-      if (transactions.length === 0) {
-        res.status(422).json({
-          error: 'No valid debit transactions were found in that statement. Check the file format and try again.',
-          code: 'NO_DEBITS_FOUND',
+        const parsed = safeJsonParse(response.text);
+        const validated = validateStatementResponse(parsed, fallbackCardName);
+        res.json({
+          statement: validated,
+          source: 'gemini',
+          contextSource: rag.source,
         });
         return;
+      } catch {
+        // Fall through to deterministic CSV/text statement parser
       }
-
-      res.json({ statement: { transactions, subscriptions } });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
     }
+
+    const fallbackStatement = fallbackParseStatement(contentText, effectiveCardNames);
+    res.json({
+      statement: fallbackStatement,
+      source: 'fallback',
+      contextSource: rag.source,
+    });
   });
 
-  // 5. "What-If" Affordability Simulator
-  apiRouter.post('/ai/affordability-check', async (req, res) => {
+  // ---------------------------------------------------------------------------
+  // 5. What-If Affordability Check + Statistical Cash-Flow Forecasting (RAG + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/affordability-check', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid affordability payload.', code: 'BAD_INPUT' });
+      return;
+    }
+
     const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
-    const profile = req.body?.profile;
-    const cardBalances = Array.isArray(req.body?.cardBalances) ? req.body.cardBalances : [];
-    const stats = req.body?.stats;
-
-    if (!query || !profile || !stats) {
-      res.status(400).json({ error: 'Ask a specific affordability question like "Can I afford ₹3,500 concert tickets?"', code: 'BAD_INPUT' });
+    if (!query) {
+      res.status(400).json({ error: 'Ask a "Can I afford ₹..." question first.', code: 'BAD_INPUT' });
       return;
     }
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      fallback: req.body as ClientFallbackContextInput,
+    });
+
+    const purchaseAmount = extractHypotheticalAmount(query);
+    const cashFlowProjection = computeCashFlowProjection({
+      purchaseAmount,
+      totalMonthSpent: rag.metrics.totalMonthSpent,
+      spendableBudget: rag.metrics.spendableBudget,
+      remainingDaysUntilPayday: rag.metrics.remainingDaysUntilPayday,
+      elapsedDaysInCycle: Math.max(1, new Date().getDate()),
+      envelopes: rag.envelopes,
+      query,
+    });
 
     const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is missing. Add GEMINI_API_KEY in Settings > Secrets to run Affordability Checks.',
-        code: 'MISSING_API_KEY',
-      });
-      return;
-    }
-
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: JSON.stringify({
-          question: query,
-          monthlySalaryINR: profile.monthlyAllowance,
-          savingsGoalINR: profile.savingsGoal,
-          savingsVaultINR: profile.savingsVault ?? 0,
-          remainingBudgetINR: stats.remainingBudget,
-          remainingDaysInMonth: stats.remainingDaysInMonth,
-          safeToSpendDailyINR: stats.safeToSpendDaily,
-          salaryCards: cardBalances.map((cb: Record<string, unknown>) => ({
-            cardName: (cb.card as Record<string, unknown>)?.name,
-            allocatedINR: (cb.card as Record<string, unknown>)?.allocatedAmount,
-            spentINR: cb.spent,
-            remainingINR: cb.remaining,
-          })),
-        }),
-        config: {
-          systemInstruction:
-            'You are BrokeNoMore Affordability Advisor for Indian Gen-Z earners. Evaluate whether the user can afford the requested purchase right now based on their live Salary Card balances, days remaining in the month, and savings goal. Return verdict as strictly "Yes", "Tight", or "No", a short punchy headline, a clear 2-sentence explanation with exact ₹ math, the best recommendedCardName from their salaryCards to absorb the spend (or cover from), and a concise 1-line impactSummary (e.g., "Drops Hangouts card to ₹400 left for 8 days").',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              verdict: {
-                type: Type.STRING,
-                enum: ['Yes', 'Tight', 'No'],
-              },
-              headline: { type: Type.STRING },
-              explanation: { type: Type.STRING },
-              recommendedCardName: { type: Type.STRING },
-              impactSummary: { type: Type.STRING },
-            },
-            required: ['verdict', 'headline', 'explanation', 'recommendedCardName', 'impactSummary'],
-          },
-        },
-      });
-
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText) as Record<string, unknown>;
-      const rawVerdict = parsed.verdict;
-      const verdict =
-        rawVerdict === 'Yes' || rawVerdict === 'Tight' || rawVerdict === 'No'
-          ? rawVerdict
-          : 'Tight';
-
-      res.json({
-        result: {
-          verdict,
-          headline:
-            typeof parsed.headline === 'string' && parsed.headline.trim()
-              ? parsed.headline.trim()
-              : 'Doable with a small tweak',
-          explanation:
-            typeof parsed.explanation === 'string' && parsed.explanation.trim()
-              ? parsed.explanation.trim()
-              : 'Check your remaining card balances before confirming this purchase.',
-          recommendedCardName:
-            typeof parsed.recommendedCardName === 'string' && parsed.recommendedCardName.trim()
-              ? parsed.recommendedCardName.trim()
-              : 'Hangouts & Fun',
-          impactSummary:
-            typeof parsed.impactSummary === 'string' && parsed.impactSummary.trim()
-              ? parsed.impactSummary.trim()
-              : 'Keep an eye on your daily safe-to-spend buffer.',
-        },
-      });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
-    }
-  });
-
-  // 6. AI Financial Coach, Roast Card & Custom Quests
-  apiRouter.post('/ai/analyze-finances', async (req, res) => {
-    const profile = req.body?.profile;
-    const transactions = Array.isArray(req.body?.transactions) ? req.body.transactions : [];
-    const stats = req.body?.stats;
-
-    if (!profile || !stats) {
-      res.status(400).json({ error: 'Missing profile or spending summary for AI analysis.', code: 'BAD_INPUT' });
-      return;
-    }
-
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is missing. Add GEMINI_API_KEY in Settings > Secrets to generate your live AI Roast & Quests.',
-        code: 'MISSING_API_KEY',
-      });
-      return;
-    }
-
-    const compactTx = transactions.slice(0, 35).map((t: Record<string, unknown>) => ({
-      title: t.title,
-      amount: t.amount,
-      category: t.category,
-      isImpulse: t.isImpulse,
-    }));
-
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: JSON.stringify({
-          userName: profile.name,
-          monthlySalaryINR: profile.monthlyAllowance,
-          savingsGoalINR: profile.savingsGoal,
-          totalSpentINR: stats.totalSpent,
-          remainingBudgetINR: stats.remainingBudget,
-          safeToSpendDailyINR: stats.safeToSpendDaily,
-          impulseRatioPercent: stats.impulseRatioPercent,
-          topCategory: stats.topCategory,
-          categoryTotalsINR: stats.categoryTotals,
-          recentTransactions: compactTx,
-        }),
-        config: {
-          systemInstruction:
-            'You are BrokeNoMore AI, a sharp, warm, witty Gen-Z Indian personal finance coach. Analyze the user’s real INR spending history and remaining budget. Return: (1) personaTitle: a punchy 2-4 word archetype title (e.g., "Certified Iced Coffee Investor", "Midnight Zomato Loyalist", "Mindful Minimalist"); (2) roastSummary: exactly 2 candid, playful, specific sentences referencing their real top spending leak or merchants without being cruel; (3) actionableTip: 1 concrete money-saving tweak with exact ₹ math tailored to their numbers; (4) customQuests: exactly 2 realistic savings challenges targeting their highest impulse or top spending category, each with a clear title including estimated ₹ saved, short description, xpReward between 150 and 300, targetCategory from the allowed enum, and target count between 2 and 5.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              personaTitle: { type: Type.STRING },
-              roastSummary: { type: Type.STRING },
-              actionableTip: { type: Type.STRING },
-              customQuests: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    title: { type: Type.STRING },
-                    description: { type: Type.STRING },
-                    xpReward: { type: Type.INTEGER },
-                    targetCategory: {
-                      type: Type.STRING,
-                      enum: [...ALLOWED_CATEGORIES],
-                    },
-                    target: { type: Type.INTEGER },
-                  },
-                  required: ['title', 'description', 'xpReward', 'targetCategory', 'target'],
+    if (ai) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: `User question: "${query}"\n\nRAG Financial Context:\n${rag.promptContextText}\n\nStatistical Cash-Flow Projection:\n${JSON.stringify(cashFlowProjection, null, 2)}`,
+            config: {
+              systemInstruction:
+                'You are BrokeNoMore What-If Affordability Advisor for Indian young adults. Ground your verdict strictly in the provided RAG envelopes, pending Udhaar receivables, daily burn rate, days until payday, and projected end-of-cycle envelope balance before & after the purchase. Return verdict "Yes", "Tight", or "No", a short headline (<= 45 chars), a 1-2 sentence explanation with exact ₹ figures, recommendedCardName, and concise impactSummary.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  verdict: { type: Type.STRING, enum: ['Yes', 'Tight', 'No'] },
+                  headline: { type: Type.STRING },
+                  explanation: { type: Type.STRING },
+                  recommendedCardName: { type: Type.STRING },
+                  impactSummary: { type: Type.STRING },
                 },
+                required: ['verdict', 'headline', 'explanation', 'recommendedCardName', 'impactSummary'],
               },
             },
-            required: ['personaTitle', 'roastSummary', 'actionableTip', 'customQuests'],
+          }),
+          AI_TIMEOUT_MS,
+          'affordability-check'
+        );
+
+        const parsed = safeJsonParse(response.text);
+        const validated = validateAffordabilityResponse(parsed, cashFlowProjection.targetEnvelopeName);
+        res.json({
+          result: {
+            ...validated,
+            cashFlowProjection,
           },
-        },
-      });
-
-      const rawText = (response.text ?? '{}').trim();
-      const parsed = JSON.parse(rawText) as {
-        personaTitle?: string;
-        roastSummary?: string;
-        actionableTip?: string;
-        customQuests?: Array<Record<string, unknown>>;
-      };
-
-      const customQuests = (Array.isArray(parsed.customQuests) ? parsed.customQuests : [])
-        .slice(0, 2)
-        .map((q) => ({
-          title: typeof q.title === 'string' && q.title.trim() ? q.title.trim() : 'No-Impulse 3-Day Sprint',
-          description:
-            typeof q.description === 'string' && q.description.trim()
-              ? q.description.trim()
-              : 'Skip unplanned spends for 3 consecutive days.',
-          xpReward: Math.max(100, Math.min(400, Math.round(Number(q.xpReward) || 200))),
-          targetCategory: normalizeCategory(q.targetCategory),
-          target: Math.max(1, Math.min(7, Math.round(Number(q.target) || 3))),
-        }));
-
-      res.json({
-        analysis: {
-          personaTitle: parsed.personaTitle?.trim() || 'Smart Budget Explorer',
-          roastSummary:
-            parsed.roastSummary?.trim() ||
-            'Your UPI pin gets more cardio than most gym memberships. A few tiny tweaks will keep your savings goal intact.',
-          actionableTip:
-            parsed.actionableTip?.trim() ||
-            'Cap unplanned treats to 2 per week to protect at least ₹1,200 toward your monthly goal.',
-          customQuests,
-          generatedAt: new Date().toISOString(),
-        },
-      });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
+          source: 'gemini',
+          contextSource: rag.source,
+        });
+        return;
+      } catch {
+        // Fall through to deterministic cash-flow affordability advisor
+      }
     }
+
+    const fallback = fallbackAffordabilityCheck(query, rag);
+    res.json({
+      result: fallback,
+      source: 'fallback',
+      contextSource: rag.source,
+    });
   });
 
-  // 7. AI Personal Bestie Low-Balance Alert Nudge Generator
-  apiRouter.post('/ai/low-balance-nudge', async (req, res) => {
+  // ---------------------------------------------------------------------------
+  // 6. Personalized Financial Roast Card & Custom Quest Generator (RAG + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/analyze-finances', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid analysis payload.', code: 'BAD_INPUT' });
+      return;
+    }
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      fallback: req.body as ClientFallbackContextInput,
+    });
+
+    const ai = getGeminiClient();
+    if (ai) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: `Analyze this user's live RAG financial context and return a witty, encouraging Spending Archetype, 2-sentence roast grounded in real ₹ figures, actionable tip, and 2 custom savings quests:\n\n${rag.promptContextText}`,
+            config: {
+              systemInstruction:
+                'You are BrokeNoMore AI Coach for Gen-Z in India. Be clever, warm, relatable, and grounded in exact INR amounts from the RAG context. Never shame or lecture. Return strict JSON matching the schema.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  personaTitle: { type: Type.STRING },
+                  roastSummary: { type: Type.STRING },
+                  actionableTip: { type: Type.STRING },
+                  customQuests: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        title: { type: Type.STRING },
+                        description: { type: Type.STRING },
+                        xpReward: { type: Type.INTEGER },
+                        targetCategory: { type: Type.STRING, enum: [...ALLOWED_EXPENSE_CATEGORIES] },
+                        target: { type: Type.INTEGER },
+                      },
+                      required: ['title', 'description', 'xpReward', 'targetCategory', 'target'],
+                    },
+                  },
+                },
+                required: ['personaTitle', 'roastSummary', 'actionableTip', 'customQuests'],
+              },
+            },
+          }),
+          AI_TIMEOUT_MS,
+          'analyze-finances'
+        );
+
+        const parsed = safeJsonParse(response.text);
+        const analysis = validateAnalysisResponse(parsed);
+        res.json({ analysis, source: 'gemini', contextSource: rag.source });
+        return;
+      } catch {
+        // Fall through to deterministic roast + quests generator
+      }
+    }
+
+    const fallback = fallbackAnalyzeFinances(rag);
+    res.json({ analysis: fallback, source: 'fallback', contextSource: rag.source });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 7. AI Personal Bestie Low-Balance Alert Nudge (RAG + Fallback)
+  // ---------------------------------------------------------------------------
+  apiRouter.post('/ai/low-balance-nudge', optionalAuth, async (req, res) => {
+    if (hasNoSqlOperator(req.body)) {
+      res.status(400).json({ error: 'Invalid low-balance payload.', code: 'BAD_INPUT' });
+      return;
+    }
+
     const categoryName =
-      typeof req.body?.categoryName === 'string' ? req.body.categoryName.trim().slice(0, 64) : '';
-    const remainingBalance = Math.round(Number(req.body?.remainingBalance));
-    const allocatedBudget = Math.round(Number(req.body?.allocatedBudget));
-    const percentLeft = Math.max(0, Math.min(100, Math.round(Number(req.body?.percentLeft))));
-    const userName =
-      typeof req.body?.userName === 'string' ? req.body.userName.trim().slice(0, 32) : '';
-    const recentRaw = Array.isArray(req.body?.recentCategoryTransactions)
+      typeof req.body?.categoryName === 'string' ? req.body.categoryName.trim() : '';
+    const remainingBalance = Number(req.body?.remainingBalance);
+    const allocatedBudget = Number(req.body?.allocatedBudget);
+    const percentLeft = Number(req.body?.percentLeft);
+    const userName = typeof req.body?.userName === 'string' ? req.body.userName.trim() : '';
+    const recentCategoryTransactions = Array.isArray(req.body?.recentCategoryTransactions)
       ? req.body.recentCategoryTransactions
+          .slice(0, 8)
+          .map((t: Record<string, unknown>) => ({
+            title: String(t?.title ?? 'Purchase').slice(0, 60),
+            amount: Math.round(Number(t?.amount) || 0),
+          }))
+          .filter((t: { amount: number }) => t.amount > 0)
       : [];
 
-    if (
-      !categoryName ||
-      !Number.isFinite(remainingBalance) ||
-      !Number.isFinite(allocatedBudget) ||
-      allocatedBudget <= 0
-    ) {
+    if (!categoryName || !Number.isFinite(remainingBalance) || !Number.isFinite(allocatedBudget) || allocatedBudget <= 0) {
       res.status(400).json({
-        error: 'Valid categoryName, remainingBalance, and allocatedBudget are required.',
+        error: 'categoryName, remainingBalance, and allocatedBudget (> 0) are required.',
         code: 'BAD_INPUT',
       });
       return;
     }
 
+    const safePercentLeft = Number.isFinite(percentLeft)
+      ? Math.max(0, Math.min(100, Math.round(percentLeft)))
+      : Math.max(0, Math.min(100, Math.round((Math.max(0, remainingBalance) / allocatedBudget) * 100)));
+
+    const authReq = req as AuthenticatedRequest;
+    const rag = await retrieveUserRagContext({
+      userId: authReq.authUser?.userId,
+      categoryHint: categoryName,
+      fallback: {
+        userName,
+        recentCategoryTransactions,
+      },
+    });
+
+    const mergedRecent =
+      rag.source === 'mongodb' && rag.categoryTransactions.length > 0
+        ? rag.categoryTransactions.slice(0, 8).map((t) => ({ title: t.title, amount: t.amount }))
+        : recentCategoryTransactions;
+
     const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'GEMINI_API_KEY is not configured on the server.',
-        code: 'MISSING_API_KEY',
-      });
-      return;
-    }
-
-    const recentClean = recentRaw
-      .slice(0, 8)
-      .map((item: unknown) => {
-        const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
-        const title =
-          typeof obj.title === 'string' ? obj.title.trim().slice(0, 60) : 'Expense';
-        const amount = Math.max(0, Math.round(Number(obj.amount) || 0));
-        return `${title} (₹${amount})`;
-      })
-      .filter(Boolean);
-
-    try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `Salary Envelope Card: "${categoryName}"
-User First Name: ${userName || 'Bestie'}
-Remaining Balance: ₹${Math.max(0, remainingBalance)} out of ₹${allocatedBudget} (${percentLeft}% left)
-Recent spends in this card: ${recentClean.length > 0 ? recentClean.join(', ') : 'None yet'}
-
-Write ONE witty, personalized low-balance bestie nudge referencing their actual recent purchases above.`,
-        config: {
-          systemInstruction: `You are BrokeNoMore's witty, observant Gen-Z Indian financial bestie.
-You just noticed one of the user's Salary Envelope Cards dropped critically low.
-Rules:
-1. Reference their EXACT repeated habits or merchants from the recent spends list (e.g. if Starbucks/Third Wave/coffee shows up: "Don't buy more coffee bestie, sleep is free and you only have ₹180 left 😭"; if Zomato/Swiggy: "Delete Zomato for the next 6 days, Maggi era starts now 💀").
-2. Keep "title" strictly under 32 characters (punchy, playful).
-3. Keep "message" strictly under 115 characters (warm, witty, empathetic, NEVER toxic, mean, or shaming).
-4. Return a single fitting emoji in "emoji" (e.g. "☕", "🍜", "🚨", "💅", "🛺").
-5. Return a crisp 2-word vibeTag (e.g. "Maggi Era", "Coffee Freeze", "Wallet SOS", "Cart Pause").
-6. Always use Indian Rupees (₹).`,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING, description: 'Short punchy alert title under 32 chars.' },
-              message: {
-                type: Type.STRING,
-                description: 'Witty, empathetic bestie nudge under 115 chars.',
+    if (ai) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: `Envelope Category: "${categoryName}"\nUser Name: "${userName || rag.user.name}"\nRemaining Balance: ₹${Math.round(remainingBalance)} / ₹${Math.round(allocatedBudget)} (${safePercentLeft}% left)\nPending Udhaar Receivables: ₹${rag.udhaar.totalOwed}\nRecent Spending in this Envelope: ${JSON.stringify(mergedRecent)}`,
+            config: {
+              systemInstruction:
+                'You are BrokeNoMore Personal Bestie, a witty, observant Gen-Z best friend in India who sees the user’s exact recent purchases. Craft a punchy, loving low-balance nudge referencing their actual repeated merchants/habits. Strict limits: title <= 32 characters, message <= 115 characters, emoji = 1 emoji, vibeTag <= 24 chars. Playful and empathetic, never toxic.',
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  message: { type: Type.STRING },
+                  emoji: { type: Type.STRING },
+                  vibeTag: { type: Type.STRING },
+                },
+                required: ['title', 'message', 'emoji', 'vibeTag'],
               },
-              emoji: { type: Type.STRING, description: 'Single expressive emoji.' },
-              vibeTag: { type: Type.STRING, description: 'Short 2-word vibe label.' },
             },
-            required: ['title', 'message', 'emoji', 'vibeTag'],
-          },
-        },
-      });
+          }),
+          AI_TIMEOUT_MS,
+          'low-balance-nudge'
+        );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        title?: string;
-        message?: string;
-        emoji?: string;
-        vibeTag?: string;
-      };
-
-      const title = (typeof parsed.title === 'string' && parsed.title.trim()
-        ? parsed.title.trim()
-        : `${categoryName} Low!`
-      ).slice(0, 32);
-      const message = (typeof parsed.message === 'string' && parsed.message.trim()
-        ? parsed.message.trim()
-        : `Only ₹${Math.max(0, remainingBalance)} left on ${categoryName} — pause non-essentials bestie!`
-      ).slice(0, 115);
-      const emoji =
-        typeof parsed.emoji === 'string' && parsed.emoji.trim() ? parsed.emoji.trim().slice(0, 4) : '🚨';
-      const vibeTag = (typeof parsed.vibeTag === 'string' && parsed.vibeTag.trim()
-        ? parsed.vibeTag.trim()
-        : 'Wallet SOS'
-      ).slice(0, 20);
-
-      res.json({
-        nudge: { title, message, emoji, vibeTag },
-      });
-    } catch (err) {
-      const info = classifyGeminiError(err);
-      res.status(info.status).json({ error: info.message, code: info.code });
+        const parsed = safeJsonParse(response.text);
+        const nudge = validateLowBalanceNudgeResponse(parsed);
+        res.json({ nudge, source: 'gemini', contextSource: rag.source });
+        return;
+      } catch {
+        // Fall through to deterministic pattern-aware bestie nudge
+      }
     }
+
+    const fallback = fallbackLowBalanceNudge(
+      {
+        categoryName,
+        remainingBalance,
+        allocatedBudget,
+        percentLeft: safePercentLeft,
+        userName: userName || rag.user.name,
+        recentCategoryTransactions: mergedRecent,
+      },
+      rag
+    );
+    res.json({ nudge: fallback, source: 'fallback', contextSource: rag.source });
   });
 
-  // Structured JSON 404 for unmatched /api/* endpoints (never return SPA HTML)
+  // Catch-all for unknown /api/* routes so Vercel/Express never return SPA HTML
   apiRouter.use((_req, res) => {
-    res.status(404).json({ error: 'API route not found.', code: 'NOT_FOUND' });
+    res.status(404).json({
+      error: 'API route not found.',
+      code: 'NOT_FOUND',
+    });
   });
 
   app.use('/api', apiRouter);
 
-  // Structured JSON error handler for malformed request bodies
+  // Express error handler for malformed JSON or oversized payloads on /api/*
   app.use(
     (
       err: unknown,
@@ -898,7 +770,10 @@ Rules:
             ? (err as { status: number }).status
             : 400;
         res.status(status).json({
-          error: status === 413 ? 'Uploaded file or payload is too large.' : 'Invalid JSON request payload.',
+          error:
+            status === 413
+              ? 'Uploaded file or payload is too large.'
+              : 'Invalid JSON request payload.',
           code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_JSON',
         });
         return;
